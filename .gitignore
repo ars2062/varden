@@ -1,0 +1,30 @@
+# dependencies
+node_modules
+/.pnpm-store/
+
+# build output
+dist
+/src-tauri/target
+/src-tauri/gen/android/app/build
+/src-tauri/gen/android/.gradle
+
+# editors
+/.idea
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# system
+.DS_Store
+Thumbs.db
+
+# claude
+.claude/worktrees
+.claude/settings.local.json
+
+# local env and signing material
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
