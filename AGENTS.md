@@ -21,4 +21,4 @@ This file is a **router**: find your task below and read only the linked doc. Do
 | Name a branch, write a commit, understand CI / releases | [git.md](docs/conventions/git.md)                                   |
 | Know what's inconsistent and pending cleanup            | [todo.md](docs/conventions/todo.md)                                 |
 
-Enforced by tooling (don't re-check by hand): commit messages (commit-msg hook).
+Enforced by tooling (don't re-check by hand): commit messages (commit-msg hook); ESLint `--fix` (import order), Prettier and `rustfmt` on staged files (lint-staged pre-commit).

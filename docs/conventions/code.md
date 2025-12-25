@@ -4,21 +4,21 @@
 
 Name = `<kebab-name>.<kind>.<ext>`. The kind suffix is **singular**, except `constants`.
 
-| Creating…                   | File                        | Example                    |
-| --------------------------- | --------------------------- | -------------------------- |
-| React component             | `x.component.tsx`           | `scope-matrix.component.tsx` |
-| Its styles                  | `x.module.scss` (same stem) | `scope-matrix.module.scss` |
-| Route page                  | `x.page.tsx`                | `variables.page.tsx`       |
-| Hook                        | `x.hook.ts` / `.hook.tsx`   | `pending-changes.hook.ts`  |
-| Types only                  | `x.type.ts`                 | `variable.type.ts`         |
-| Constants                   | `x.constants.ts`            | `routes.constants.ts`      |
-| Pure helpers                | `x.util.ts`                 | `dotenv.util.ts`           |
-| Validation schemas          | `x.validation.ts`           | `variable.validation.ts`   |
-| Tauri command wrappers + query hooks | `x.query.ts`       | `variables.query.ts`       |
-| React provider              | `x.provider.tsx`            | `session.provider.tsx`     |
-| Router config               | `x.router.tsx`              | `app.router.tsx`           |
-| Mock/fixture data           | `x.mock.ts`                 | `variables.mock.ts`        |
-| Unit test                   | `x.test.ts`                 | `dotenv.test.ts`           |
+| Creating…                            | File                        | Example                      |
+| ------------------------------------ | --------------------------- | ---------------------------- |
+| React component                      | `x.component.tsx`           | `scope-matrix.component.tsx` |
+| Its styles                           | `x.module.scss` (same stem) | `scope-matrix.module.scss`   |
+| Route page                           | `x.page.tsx`                | `variables.page.tsx`         |
+| Hook                                 | `x.hook.ts` / `.hook.tsx`   | `pending-changes.hook.ts`    |
+| Types only                           | `x.type.ts`                 | `variable.type.ts`           |
+| Constants                            | `x.constants.ts`            | `routes.constants.ts`        |
+| Pure helpers                         | `x.util.ts`                 | `dotenv.util.ts`             |
+| Validation schemas                   | `x.validation.ts`           | `variable.validation.ts`     |
+| Tauri command wrappers + query hooks | `x.query.ts`                | `variables.query.ts`         |
+| React provider                       | `x.provider.tsx`            | `session.provider.tsx`       |
+| Router config                        | `x.router.tsx`              | `app.router.tsx`             |
+| Mock/fixture data                    | `x.mock.ts`                 | `variables.mock.ts`          |
+| Unit test                            | `x.test.ts`                 | `dotenv.test.ts`             |
 
 Exceptions (framework-fixed names): `main.tsx`, `app.tsx`, config files, `index.ts`.
 
