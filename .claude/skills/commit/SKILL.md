@@ -24,7 +24,7 @@ One project per commit. Map each changed path to a scope:
 | ---------------------------------------------- | --------------------- |
 | `src/…`                                        | `app`                 |
 | `src-tauri/…`                                  | `core`                |
-| `.github/workflows/…`, `scripts/…`            | `ci`                  |
+| `.github/workflows/…`, `scripts/…`             | `ci`                  |
 | root configs, `docs/`, `.claude/`, lockfile, … | none (omit the scope) |
 
 - Changes spanning several scopes → propose **separate commits** (message + file list each), in dependency order (core before the UI using it). Don't fold them into one body.
