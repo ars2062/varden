@@ -1,0 +1,66 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use crate::error::Error;
+
+const SERVICE: &str = "dev.varden";
+
+/// Stores one secret (a token) per connection id.
+pub trait SecretStore: Send + Sync {
+    fn set(&self, id: &str, secret: &str) -> Result<(), Error>;
+    fn get(&self, id: &str) -> Result<String, Error>;
+    fn delete(&self, id: &str) -> Result<(), Error>;
+}
+
+/// The OS secret store: Keychain on macOS, Secret Service on Linux.
+pub struct Keyring;
+
+fn entry(id: &str) -> Result<keyring::Entry, Error> {
+    keyring::Entry::new(SERVICE, id).map_err(|e| Error::Keychain(e.to_string()))
+}
+
+impl SecretStore for Keyring {
+    fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+        entry(id)?
+            .set_password(secret)
+            .map_err(|e| Error::Keychain(e.to_string()))
+    }
+
+    fn get(&self, id: &str) -> Result<String, Error> {
+        entry(id)?
+            .get_password()
+            .map_err(|e| Error::Keychain(e.to_string()))
+    }
+
+    fn delete(&self, id: &str) -> Result<(), Error> {
+        match entry(id)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(Error::Keychain(e.to_string())),
+        }
+    }
+}
+
+/// In-memory store for tests.
+#[derive(Default)]
+pub struct MemoryStore(Mutex<HashMap<String, String>>);
+
+impl SecretStore for MemoryStore {
+    fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+        self.0.lock().unwrap().insert(id.into(), secret.into());
+        Ok(())
+    }
+
+    fn get(&self, id: &str) -> Result<String, Error> {
+        self.0
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Error::Keychain(format!("no token for {id}")))
+    }
+
+    fn delete(&self, id: &str) -> Result<(), Error> {
+        self.0.lock().unwrap().remove(id);
+        Ok(())
+    }
+}
