@@ -14,7 +14,7 @@ use crate::model::Variable;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRef {
-    pub id: u64,
+    pub id: u32,
     #[serde(alias = "path_with_namespace")]
     pub path_with_namespace: String,
 }
