@@ -51,13 +51,8 @@ export type Level = "Error" | "Warning";
 
 export type ProjectRef = {
 	id: number,
-} & ({
 	pathWithNamespace: string,
-	path_with_namespace?: never,
-} | {
-	path_with_namespace: string,
-	pathWithNamespace?: never,
-});
+};
 
 export type Variable = {
 	meta: VariableMeta,
