@@ -4,5 +4,4 @@ Places that don't follow the docs yet. Fix opportunistically and **delete the li
 
 ## Decisions needed
 
-- [ ] **Rust ↔ TS type export:** `specta` (with `tauri-specta`) or `ts-rs`. Pick during scaffolding and update [code.md](code.md).
-- [ ] **Android secret storage:** spike the Keystore + biometric plugin before building the account screen.
+- [ ] **Android secret storage:** spike the Keystore + biometric plugin before building the account screen. Desktop uses the `keyring` crate (v1 API); Android needs `keyring-core` + an Android store.

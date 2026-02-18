@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
     "test:core": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "prepare": "husky"
+    "prepare": "husky",
+    "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib commands::tests::export_bindings"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

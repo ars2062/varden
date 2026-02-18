@@ -81,4 +81,5 @@ src-tauri/src/
 - The UI talks only to `commands/`. Commands never return raw values unless the call is an explicit reveal.
 - Errors: one `thiserror` enum, serialized to the UI as `{ code, message }`. Messages never contain values or tokens.
 - Provider-neutral first: `model/` knows nothing about GitLab. GitLab field names (`environment_scope`, `variable_type`) stay inside `backend/gitlab/`.
-- Types shared with the UI are exported with `specta`/`ts-rs` into `src/api/generated/` — don't hand-write mirrors.
+- Types shared with the UI are exported with `tauri-specta` into `src/api/generated/bindings.ts` (committed). Regenerate with `pnpm bindings` (also runs on every `pnpm tauri dev`); don't hand-write mirrors.
+- New command: add it to `commands/handlers.rs` (thin, delegates to `AppState`), register it in `commands::builder()`, run `pnpm bindings`.
