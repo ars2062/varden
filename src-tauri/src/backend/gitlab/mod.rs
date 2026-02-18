@@ -15,7 +15,6 @@ use crate::model::Variable;
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRef {
     pub id: u32,
-    #[serde(alias = "path_with_namespace")]
     pub path_with_namespace: String,
 }
 
@@ -78,7 +77,9 @@ impl GitLab {
             ("per_page", "50"),
             ("search", query),
         ]);
-        self.send(req, None).await?.json().await.map_err(decode)
+        let projects: Vec<dto::Project> =
+            self.send(req, None).await?.json().await.map_err(decode)?;
+        Ok(projects.into_iter().map(Into::into).collect())
     }
 
     fn url(&self, segments: &[&str]) -> Url {

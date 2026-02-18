@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::ProjectRef;
 use crate::model::{Flags, Variable, VariableKind};
 
 #[derive(Deserialize)]
@@ -74,4 +75,19 @@ impl<'a> VariableBody<'a> {
 #[derive(Deserialize)]
 pub struct User {
     pub username: String,
+}
+
+#[derive(Deserialize)]
+pub struct Project {
+    id: u32,
+    path_with_namespace: String,
+}
+
+impl From<Project> for ProjectRef {
+    fn from(p: Project) -> Self {
+        Self {
+            id: p.id,
+            path_with_namespace: p.path_with_namespace,
+        }
+    }
 }
