@@ -1,0 +1,16 @@
+.error-message {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+
+  &__title {
+    margin: 0 0 var(--space-1);
+    font-weight: 600;
+  }
+
+  &__detail {
+    margin: 0;
+    font-size: 0.9em;
+  }
+}
