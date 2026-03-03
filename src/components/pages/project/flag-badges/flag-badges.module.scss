@@ -1,0 +1,13 @@
+.flag-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+
+  &__badge {
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-size: 0.85em;
+  }
+}

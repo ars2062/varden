@@ -1,12 +1,43 @@
+import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 
-export default function ProjectPage() {
-  const { view } = useParams();
-  const [searchParams] = useSearchParams();
+import { useVariables } from '@/api';
+import { ErrorMessage } from '@/components/error-message';
+import {
+  EditorDialog,
+  type EditorTarget,
+  VariableList,
+  type View,
+  ViewTabs,
+} from '@/components/pages/project';
+import { DraftsProvider, useProjectRoute } from '@/hooks';
+
+const ProjectView = () => {
+  const { view } = useParams() as { view: View };
+  const variables = useVariables(useProjectRoute());
+  const [target, setTarget] = useState<EditorTarget | null>(null);
+
+  if (variables.isError) return <ErrorMessage error={variables.error} />;
+  if (!variables.data) return <p>Loading…</p>;
+
   return (
     <>
-      <h1>{searchParams.get('path')}</h1>
-      <p>{view}</p>
+      {view === 'list' && (
+        <VariableList variables={variables.data} onEdit={setTarget} />
+      )}
+      <EditorDialog target={target} onClose={() => setTarget(null)} />
     </>
+  );
+};
+
+export default function ProjectPage() {
+  const route = useProjectRoute();
+  const [searchParams] = useSearchParams();
+  return (
+    <DraftsProvider key={`${route.connectionId}/${route.projectId}`}>
+      <h1>{searchParams.get('path')}</h1>
+      <ViewTabs />
+      <ProjectView />
+    </DraftsProvider>
   );
 }
