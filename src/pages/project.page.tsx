@@ -6,6 +6,7 @@ import { ErrorMessage } from '@/components/error-message';
 import {
   EditorDialog,
   type EditorTarget,
+  ReviewView,
   ScopeMatrix,
   ScopeView,
   VariableList,
@@ -38,6 +39,7 @@ const ProjectView = () => {
       {view === 'list' && (
         <VariableList variables={variables.data} onEdit={setTarget} />
       )}
+      {view === 'review' && <ReviewView variables={variables.data} />}
       {view === 'scope' && (
         <ScopeView variables={variables.data} onEdit={setTarget} />
       )}

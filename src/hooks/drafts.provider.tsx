@@ -9,6 +9,7 @@ export type Drafts = {
   upsert: (change: Change) => void;
   discard: (key: string, scope: string) => void;
   clear: () => void;
+  replaceAll: (changes: Change[]) => void;
   draftFor: (key: string, scope: string) => Change | undefined;
 };
 
@@ -29,12 +30,13 @@ export const DraftsProvider = (props: DraftsProviderProps) => {
     const discard = (key: string, scope: string) =>
       setChanges((c) => removeDraft(c, key, scope));
     const clear = () => setChanges([]);
+    const replaceAll = (next: Change[]) => setChanges(next);
     const draftFor = (key: string, scope: string) =>
       changes.find((c) => {
         const target = changeTarget(c);
         return target.key === key && target.scope === scope;
       });
-    return { changes, upsert, discard, clear, draftFor };
+    return { changes, upsert, discard, clear, replaceAll, draftFor };
   }, [changes]);
 
   return <DraftsContext value={drafts}>{children}</DraftsContext>;
