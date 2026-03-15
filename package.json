@@ -53,5 +53,6 @@
     ],
     "*.{json,md,scss,yml}": "prettier --write",
     "src-tauri/**/*.rs": "rustfmt --edition 2024"
-  }
+  },
+  "packageManager": "pnpm@12.5.1"
 }
