@@ -31,22 +31,29 @@ async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> 
         Change::Delete { key, scope, .. } => (key, scope),
     };
     let current = match backend.get(collection, key, scope).await {
-        Ok(var) => Some(var.meta.value_hash),
+        Ok(var) => Some(var.meta.version),
         Err(Error::NotFound(_)) => None,
         Err(error) => return ChangeResult::Failed { error },
     };
     let written = match (change, current) {
         (Change::Create { var }, None) => backend.create(collection, var).await,
-        (Change::Create { .. }, Some(current_hash)) => {
-            return ChangeResult::Conflict { current_hash };
-        }
-        (Change::Update { .. }, None) => return ChangeResult::Conflict { current_hash: None },
-        (Change::Delete { .. }, None) => return ChangeResult::Applied,
-        (Change::Update { base_hash, .. } | Change::Delete { base_hash, .. }, Some(current))
-            if current != *base_hash =>
-        {
+        (Change::Create { .. }, Some(current)) => {
             return ChangeResult::Conflict {
-                current_hash: current,
+                current_version: Some(current),
+            };
+        }
+        (Change::Update { .. }, None) => {
+            return ChangeResult::Conflict {
+                current_version: None,
+            };
+        }
+        (Change::Delete { .. }, None) => return ChangeResult::Applied,
+        (
+            Change::Update { base_version, .. } | Change::Delete { base_version, .. },
+            Some(current),
+        ) if current != *base_version => {
+            return ChangeResult::Conflict {
+                current_version: Some(current),
             };
         }
         (Change::Update { var, .. }, Some(_)) => backend.update(collection, var).await,
@@ -67,7 +74,7 @@ mod tests {
     use async_trait::async_trait;
 
     use super::*;
-    use crate::model::{Flags, Variable, VariableKind, hash_value};
+    use crate::model::{Flags, Variable, VariableKind};
 
     #[derive(Default)]
     struct Memory {
@@ -129,10 +136,14 @@ mod tests {
                 .iter_mut()
                 .find(|v| v.meta.key == var.meta.key && v.meta.scope == var.meta.scope)
                 .unwrap();
-            existing.meta.flags = var.meta.flags;
-            if var.value.is_some() {
-                existing.value = var.value.clone();
-            }
+            let value = var.value.clone().or(existing.value.clone());
+            *existing = Variable::new(
+                &var.meta.key,
+                &var.meta.scope,
+                var.meta.kind,
+                var.meta.flags,
+                value,
+            );
             Ok(())
         }
         async fn delete(&self, _: &str, key: &str, scope: &str) -> Result<(), Error> {
@@ -155,10 +166,14 @@ mod tests {
         )
     }
 
-    fn update(key: &str, value: &str, base: &str) -> Change {
+    fn base(key: &str, value: &str) -> String {
+        var(key, Some(value)).meta.version
+    }
+
+    fn update(key: &str, value: &str, base_value: &str) -> Change {
         Change::Update {
             var: var(key, Some(value)),
-            base_hash: Some(hash_value(base)),
+            base_version: base(key, base_value),
         }
     }
 
@@ -177,7 +192,7 @@ mod tests {
         assert_eq!(
             results,
             [ChangeResult::Conflict {
-                current_hash: Some(hash_value("b"))
+                current_version: Some(base("A", "b"))
             }]
         );
         assert_eq!(backend.value("A", "develop"), Some(Some("b".into())));
@@ -219,7 +234,7 @@ mod tests {
         let stale = Change::Delete {
             key: "A".into(),
             scope: "develop".into(),
-            base_hash: Some(hash_value("a")),
+            base_version: base("A", "a"),
         };
         assert!(matches!(
             apply(&backend, "1", &[stale]).await[0],
@@ -228,7 +243,7 @@ mod tests {
         let fresh = Change::Delete {
             key: "A".into(),
             scope: "develop".into(),
-            base_hash: Some(hash_value("b")),
+            base_version: base("A", "b"),
         };
         assert_eq!(
             apply(&backend, "1", &[fresh]).await,
@@ -244,7 +259,7 @@ mod tests {
         masked.meta.flags.masked = true;
         let change = Change::Update {
             var: masked,
-            base_hash: Some(hash_value("a")),
+            base_version: base("A", "a"),
         };
         let results = apply(&backend, "1", &[change]).await;
         assert!(matches!(results[0], ChangeResult::Invalid { .. }));
@@ -284,15 +299,65 @@ mod tests {
         let mut hidden = var("S", None);
         hidden.meta.flags.hidden = true;
         let backend = Memory::with(vec![hidden.clone()]);
+        let base_version = hidden.meta.version.clone();
         hidden.meta.flags.protected = true;
         let change = Change::Update {
             var: hidden,
-            base_hash: None,
+            base_version,
         };
         assert_eq!(
             apply(&backend, "1", &[change]).await,
             [ChangeResult::Applied]
         );
         assert_eq!(backend.value("S", "develop"), Some(None));
+    }
+
+    #[tokio::test]
+    async fn conflict_when_flags_changed_on_server() {
+        let flags = Flags {
+            protected: true,
+            ..Flags::default()
+        };
+        let protected = Variable::new("A", "develop", VariableKind::Env, flags, Some("a".into()));
+        let backend = Memory::with(vec![protected]);
+        let loaded = var("A", Some("a"));
+        let change = Change::Update {
+            var: var("A", Some("b")),
+            base_version: loaded.meta.version.clone(),
+        };
+        let results = apply(&backend, "1", &[change]).await;
+        assert!(
+            matches!(results[0], ChangeResult::Conflict { .. }),
+            "{results:?}"
+        );
+        assert_eq!(backend.value("A", "develop"), Some(Some("a".into())));
+    }
+
+    #[tokio::test]
+    async fn conflict_when_hidden_flags_changed_on_server() {
+        let hidden = Flags {
+            hidden: true,
+            ..Flags::default()
+        };
+        let loaded = Variable::new("S", "develop", VariableKind::Env, hidden, None);
+        let on_server = Variable::new(
+            "S",
+            "develop",
+            VariableKind::Env,
+            Flags {
+                protected: true,
+                ..hidden
+            },
+            None,
+        );
+        let backend = Memory::with(vec![on_server]);
+        let change = Change::Update {
+            var: loaded.clone(),
+            base_version: loaded.meta.version.clone(),
+        };
+        assert!(matches!(
+            apply(&backend, "1", &[change]).await[0],
+            ChangeResult::Conflict { .. }
+        ));
     }
 }

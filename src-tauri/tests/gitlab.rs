@@ -170,7 +170,6 @@ async fn hidden_value_is_none() {
     let vars = client(&server).list("1").await.unwrap();
 
     assert_eq!(vars[0].value, None);
-    assert_eq!(vars[0].meta.value_hash, None);
     assert!(vars[0].meta.flags.hidden);
 }
 

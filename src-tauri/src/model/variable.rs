@@ -17,7 +17,7 @@ pub struct Flags {
     pub raw: bool,
 }
 
-/// Variable metadata safe to send to the UI: the value is replaced by its hash.
+/// Variable metadata safe to send to the UI: it never carries the value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VariableMeta {
@@ -25,8 +25,8 @@ pub struct VariableMeta {
     pub scope: String,
     pub kind: VariableKind,
     pub flags: Flags,
-    /// `None` when the backend does not return the value (hidden variables).
-    pub value_hash: Option<String>,
+    /// Fingerprint of kind, flags and value; changes whenever any of them changes on the server.
+    pub version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -37,7 +37,7 @@ pub struct Variable {
 }
 
 impl Variable {
-    /// Builds a variable and fills `meta.value_hash` from `value`.
+    /// Builds a variable and computes `meta.version`.
     pub fn new(
         key: &str,
         scope: &str,
@@ -51,14 +51,25 @@ impl Variable {
                 scope: scope.to_owned(),
                 kind,
                 flags,
-                value_hash: value.as_deref().map(hash_value),
+                version: version(kind, flags, value.as_deref()),
             },
             value,
         }
     }
 }
 
-/// Returns the lowercase hex SHA-256 of `value`.
-pub fn hash_value(value: &str) -> String {
-    hex::encode(Sha256::digest(value.as_bytes()))
+/// Fingerprints a variable's state for conflict detection.
+///
+/// A missing value (hidden variable) hashes differently from an empty one.
+pub fn version(kind: VariableKind, flags: Flags, value: Option<&str>) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(format!("{kind:?}\0{flags:?}\0").as_bytes());
+    match value {
+        Some(value) => {
+            hasher.update(b"v");
+            hasher.update(value.as_bytes());
+        }
+        None => hasher.update(b"-"),
+    }
+    hex::encode(hasher.finalize())
 }

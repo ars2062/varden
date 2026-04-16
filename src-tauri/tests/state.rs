@@ -102,7 +102,7 @@ async fn list_variables_returns_metadata_without_values() {
         .unwrap();
     let vars = f.state.list_variables(&c.id, 7).await.unwrap();
     assert_eq!(vars[0].key, "API_URL");
-    assert!(vars[0].value_hash.is_some());
+    assert!(!vars[0].version.is_empty());
     assert!(
         !serde_json::to_string(&vars)
             .unwrap()

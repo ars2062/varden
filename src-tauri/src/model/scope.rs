@@ -67,7 +67,7 @@ mod tests {
             scope: scope.into(),
             kind: VariableKind::Env,
             flags: Flags::default(),
-            value_hash: None,
+            version: String::new(),
         }
     }
 

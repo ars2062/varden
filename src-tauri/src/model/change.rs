@@ -4,7 +4,7 @@ use specta::Type;
 use super::{Issue, Variable};
 use crate::error::Error;
 
-/// A drafted edit. `base_hash` is the value hash the edit was made against.
+/// A drafted edit. `base_version` is the [`super::VariableMeta::version`] the edit was made against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(
     tag = "type",
@@ -17,12 +17,12 @@ pub enum Change {
     },
     Update {
         var: Variable,
-        base_hash: Option<String>,
+        base_version: String,
     },
     Delete {
         key: String,
         scope: String,
-        base_hash: Option<String>,
+        base_version: String,
     },
 }
 
@@ -34,9 +34,9 @@ pub enum Change {
 )]
 pub enum ChangeResult {
     Applied,
-    /// The server value no longer matches the change's base.
+    /// The server state no longer matches the change's base; `None` when the variable is gone.
     Conflict {
-        current_hash: Option<String>,
+        current_version: Option<String>,
     },
     Invalid {
         issues: Vec<Issue>,
