@@ -6,7 +6,7 @@ const del = (key: string): Change => ({
   type: 'delete',
   key,
   scope: '*',
-  baseHash: null,
+  baseVersion: 'v0',
 });
 
 describe('unappliedChanges', () => {
@@ -16,7 +16,7 @@ describe('unappliedChanges', () => {
         [del('A'), del('B'), del('C')],
         [
           { type: 'applied' },
-          { type: 'conflict', currentHash: null },
+          { type: 'conflict', currentVersion: null },
           { type: 'applied' },
         ],
       ),

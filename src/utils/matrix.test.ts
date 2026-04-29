@@ -7,7 +7,7 @@ const meta = (key: string, scope: string): VariableMeta => ({
   scope,
   kind: 'Env',
   flags: { protected: false, masked: false, hidden: false, raw: false },
-  valueHash: null,
+  version: 'v0',
 });
 
 describe('buildMatrix', () => {

@@ -45,7 +45,7 @@ export const toVariable = (form: EditorForm): Variable => ({
     scope: form.scope.trim() || '*',
     kind: form.kind,
     flags: form.flags,
-    valueHash: null,
+    version: '',
   },
   value: form.value,
 });
@@ -56,5 +56,5 @@ export const toChange = (
   meta: VariableMeta | undefined,
 ): Change =>
   meta
-    ? { type: 'update', var: toVariable(form), baseHash: meta.valueHash }
+    ? { type: 'update', var: toVariable(form), baseVersion: meta.version }
     : { type: 'create', var: toVariable(form) };

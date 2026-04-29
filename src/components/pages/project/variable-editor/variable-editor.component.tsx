@@ -59,7 +59,7 @@ export const VariableEditor = (props: VariableEditorProps) => {
       type: 'delete',
       key: meta.key,
       scope: meta.scope,
-      baseHash: meta.valueHash,
+      baseVersion: meta.version,
     });
 
   return (

@@ -7,7 +7,7 @@ const meta: VariableMeta = {
   scope: 'develop',
   kind: 'Env',
   flags: { protected: true, masked: false, hidden: false, raw: false },
-  valueHash: 'h0',
+  version: 'h0',
 };
 
 describe('variable editor', () => {
@@ -16,7 +16,7 @@ describe('variable editor', () => {
     expect(form.value).toBeNull();
     expect(toChange(form, meta)).toMatchObject({
       type: 'update',
-      baseHash: 'h0',
+      baseVersion: 'h0',
       var: { value: null, meta: { flags: { protected: true } } },
     });
   });

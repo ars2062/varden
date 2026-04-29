@@ -16,12 +16,12 @@ export const commands = {
 };
 
 /* Types */
-/**  A drafted edit. `base_hash` is the value hash the edit was made against. */
-export type Change = { type: "create"; var: Variable } | { type: "update"; var: Variable; baseHash: string | null } | { type: "delete"; key: string; scope: string; baseHash: string | null };
+/**  A drafted edit. `base_version` is the [`super::VariableMeta::version`] the edit was made against. */
+export type Change = { type: "create"; var: Variable } | { type: "update"; var: Variable; baseVersion: string } | { type: "delete"; key: string; scope: string; baseVersion: string };
 
 export type ChangeResult = { type: "applied" } | 
-/**  The server value no longer matches the change's base. */
-{ type: "conflict"; currentHash: string | null } | { type: "invalid"; issues: Issue[] } | { type: "failed"; error: Error };
+/**  The server state no longer matches the change's base; `None` when the variable is gone. */
+{ type: "conflict"; currentVersion: string | null } | { type: "invalid"; issues: Issue[] } | { type: "failed"; error: Error };
 
 /**  A saved GitLab instance. The token lives in the [`crate::secrets::SecretStore`], never here. */
 export type Connection = {
@@ -61,12 +61,12 @@ export type Variable = {
 
 export type VariableKind = "Env" | "File";
 
-/**  Variable metadata safe to send to the UI: the value is replaced by its hash. */
+/**  Variable metadata safe to send to the UI: it never carries the value. */
 export type VariableMeta = {
 	key: string,
 	scope: string,
 	kind: VariableKind,
 	flags: Flags,
-	/**  `None` when the backend does not return the value (hidden variables). */
-	valueHash: string | null,
+	/**  Fingerprint of kind, flags and value; changes whenever any of them changes on the server. */
+	version: string,
 };

@@ -8,7 +8,7 @@ const variable = (key: string, scope: string, value: string): Variable => ({
     scope,
     kind: 'Env',
     flags: { protected: false, masked: false, hidden: false, raw: false },
-    valueHash: null,
+    version: 'v0',
   },
   value,
 });
@@ -17,11 +17,11 @@ const update = (
   key: string,
   scope: string,
   value: string,
-  baseHash: string,
+  baseVersion: string,
 ): Change => ({
   type: 'update',
   var: variable(key, scope, value),
-  baseHash,
+  baseVersion,
 });
 
 describe('upsertDraft', () => {
@@ -47,7 +47,7 @@ describe('upsertDraft', () => {
       [update('A', '*', 'x', 'h0')],
       update('A', '*', 'y', 'h-other'),
     );
-    expect(drafts[0]).toMatchObject({ baseHash: 'h0' });
+    expect(drafts[0]).toMatchObject({ baseVersion: 'h0' });
   });
 
   it('keeps a new key a create when edited again', () => {
@@ -64,7 +64,7 @@ describe('upsertDraft', () => {
       type: 'delete',
       key: 'NEW',
       scope: '*',
-      baseHash: null,
+      baseVersion: 'v0',
     });
     expect(drafts).toEqual([]);
   });
@@ -74,10 +74,10 @@ describe('upsertDraft', () => {
       type: 'delete',
       key: 'A',
       scope: '*',
-      baseHash: 'h-other',
+      baseVersion: 'h-other',
     });
     expect(drafts).toEqual([
-      { type: 'delete', key: 'A', scope: '*', baseHash: 'h0' },
+      { type: 'delete', key: 'A', scope: '*', baseVersion: 'h0' },
     ]);
   });
 });

@@ -8,7 +8,7 @@ const del = (key: string): Change => ({
   type: 'delete',
   key,
   scope: '*',
-  baseHash: null,
+  baseVersion: 'v0',
 });
 
 describe('ApplyResults', () => {
@@ -16,7 +16,7 @@ describe('ApplyResults', () => {
     const changes = [del('A'), del('B'), del('C')];
     const results: ChangeResult[] = [
       { type: 'applied' },
-      { type: 'conflict', currentHash: 'h1' },
+      { type: 'conflict', currentVersion: 'h1' },
       { type: 'failed', error: { code: 'Network', message: 'timed out' } },
     ];
     render(<ApplyResults changes={changes} results={results} />);

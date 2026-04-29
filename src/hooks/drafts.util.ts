@@ -16,7 +16,7 @@ const merge = (previous: Change, next: Change): Change | null => {
   if (previous.type === 'create') {
     return next.type === 'delete' ? null : { type: 'create', var: next.var };
   }
-  return { ...next, baseHash: previous.baseHash } as Change;
+  return { ...next, baseVersion: previous.baseVersion } as Change;
 };
 
 /**
