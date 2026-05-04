@@ -1,6 +1,12 @@
 import type { Change, Variable } from '@/api';
 
-import { removeDraft, upsertDraft } from './drafts.util';
+import {
+  changeTarget,
+  dropApplied,
+  rebaseDraft,
+  removeDraft,
+  upsertDraft,
+} from './drafts.util';
 
 const variable = (key: string, scope: string, value: string): Variable => ({
   meta: {
@@ -91,5 +97,59 @@ describe('removeDraft', () => {
     );
     expect(drafts).toHaveLength(1);
     expect(drafts[0]).toMatchObject({ var: { meta: { scope: 'main' } } });
+  });
+});
+
+describe('dropApplied', () => {
+  it('removes applied targets and keeps conflicts and drafts added meanwhile', () => {
+    const sent = [update('A', '*', 'x', 'h0'), update('B', '*', 'x', 'h0')];
+    const addedDuringApply = update('C', '*', 'x', 'h0');
+    const drafts = dropApplied([...sent, addedDuringApply], sent, [
+      { type: 'applied' },
+      { type: 'conflict', currentVersion: 'h1' },
+    ]);
+    expect(drafts.map((d) => changeTarget(d).key)).toEqual(['B', 'C']);
+  });
+
+  it('keeps a target that was edited again while applying', () => {
+    const sent = [update('A', '*', 'x', 'h0')];
+    const reEdited = update('A', '*', 'y', 'h0');
+    expect(dropApplied([reEdited], sent, [{ type: 'applied' }])).toEqual([
+      reEdited,
+    ]);
+  });
+});
+
+describe('rebaseDraft', () => {
+  it('moves an update onto the current server version', () => {
+    const drafts = rebaseDraft([update('A', '*', 'x', 'h0')], 'A', '*', 'h1');
+    expect(drafts[0]).toMatchObject({ type: 'update', baseVersion: 'h1' });
+  });
+
+  it('turns a create that now exists into an update', () => {
+    const create: Change = { type: 'create', var: variable('A', '*', 'x') };
+    expect(rebaseDraft([create], 'A', '*', 'h1')[0]).toMatchObject({
+      type: 'update',
+      baseVersion: 'h1',
+      var: { value: 'x' },
+    });
+  });
+
+  it('turns an update of a deleted variable into a create', () => {
+    expect(
+      rebaseDraft([update('A', '*', 'x', 'h0')], 'A', '*', null)[0],
+    ).toMatchObject({
+      type: 'create',
+    });
+  });
+
+  it('drops a delete of a variable that is already gone', () => {
+    const del: Change = {
+      type: 'delete',
+      key: 'A',
+      scope: '*',
+      baseVersion: 'h0',
+    };
+    expect(rebaseDraft([del], 'A', '*', null)).toEqual([]);
   });
 });

@@ -7,17 +7,27 @@ import styles from './apply-results.module.scss';
 export type ApplyResultsProps = {
   changes: Change[];
   results: ChangeResult[];
+  onRebase: (key: string, scope: string, currentVersion: string | null) => void;
 };
 
-const Outcome = (props: { result: ChangeResult }) => {
-  const { result } = props;
+type OutcomeProps = {
+  result: ChangeResult;
+  onRebase: (currentVersion: string | null) => void;
+};
+
+const Outcome = (props: OutcomeProps) => {
+  const { result, onRebase } = props;
   switch (result.type) {
     case 'applied':
       return <span className={styles['apply-results__applied']}>Applied</span>;
     case 'conflict':
       return (
         <span className={styles['apply-results__conflict']}>
-          Changed on the server since you loaded it. Reload and redo.
+          Changed on the server since you loaded it. Check the current value,
+          then discard the draft or
+          <button type="button" onClick={() => onRebase(result.currentVersion)}>
+            Apply anyway
+          </button>
         </span>
       );
     case 'invalid':
@@ -32,7 +42,7 @@ const Outcome = (props: { result: ChangeResult }) => {
 };
 
 export const ApplyResults = (props: ApplyResultsProps) => {
-  const { changes, results } = props;
+  const { changes, results, onRebase } = props;
   return (
     <ul className={styles['apply-results']}>
       {changes.map((change, index) => {
@@ -40,7 +50,10 @@ export const ApplyResults = (props: ApplyResultsProps) => {
         return (
           <li key={`${key}@${scope}`} className={styles['apply-results__item']}>
             <code>{`${key} @ ${scope}`}</code>
-            <Outcome result={results[index]} />
+            <Outcome
+              result={results[index]}
+              onRebase={(version) => onRebase(key, scope, version)}
+            />
           </li>
         );
       })}

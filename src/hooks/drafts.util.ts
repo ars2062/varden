@@ -1,4 +1,4 @@
-import type { Change } from '@/api';
+import type { Change, ChangeResult } from '@/api';
 
 /** The `(key, scope)` a change applies to. */
 export const changeTarget = (change: Change) =>
@@ -36,3 +36,48 @@ export const upsertDraft = (drafts: Change[], next: Change): Change[] => {
 
 export const removeDraft = (drafts: Change[], key: string, scope: string) =>
   drafts.filter((d) => !isTarget(d, key, scope));
+
+const sameChange = (a: Change, b: Change) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Removes the drafts an apply wrote, leaving conflicts, failures, drafts added while the apply
+ * ran, and drafts edited again since they were sent.
+ *
+ * @param sent the changes passed to the apply, in order
+ * @param results one result per sent change
+ */
+export const dropApplied = (
+  drafts: Change[],
+  sent: Change[],
+  results: ChangeResult[],
+) => {
+  const applied = sent.filter((_, index) => results[index]?.type === 'applied');
+  return drafts.filter(
+    (draft) => !applied.some((change) => sameChange(change, draft)),
+  );
+};
+
+/**
+ * Re-targets a conflicted draft at the server's current state, so applying it overwrites
+ * whatever changed there.
+ *
+ * @param currentVersion the server's current version, `null` when the variable no longer exists
+ */
+export const rebaseDraft = (
+  drafts: Change[],
+  key: string,
+  scope: string,
+  currentVersion: string | null,
+): Change[] =>
+  drafts.flatMap((draft): Change[] => {
+    if (!isTarget(draft, key, scope)) return [draft];
+    if (draft.type === 'delete') {
+      return currentVersion === null
+        ? []
+        : [{ ...draft, baseVersion: currentVersion }];
+    }
+    return currentVersion === null
+      ? [{ type: 'create', var: draft.var }]
+      : [{ type: 'update', var: draft.var, baseVersion: currentVersion }];
+  });

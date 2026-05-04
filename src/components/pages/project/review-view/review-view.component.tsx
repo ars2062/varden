@@ -1,45 +1,28 @@
-import { useState } from 'react';
-
-import {
-  type Change,
-  type ChangeResult,
-  useApply,
-  type VariableMeta,
-} from '@/api';
+import { type Change, useApply, useIsApplying, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
 import { changeTarget, useDrafts, useProjectRoute } from '@/hooks';
 
 import { ApplyResults } from '../apply-results';
 import { ChangeDiff } from '../change-diff';
 import styles from './review-view.module.scss';
-import { unappliedChanges } from './review-view.util';
 
 export type ReviewViewProps = {
   variables: VariableMeta[];
 };
 
-type LastApply = { changes: Change[]; results: ChangeResult[] };
-
 export const ReviewView = (props: ReviewViewProps) => {
   const { variables } = props;
   const drafts = useDrafts();
-  const apply = useApply(useProjectRoute());
-  const [lastApply, setLastApply] = useState<LastApply | null>(null);
+  const route = useProjectRoute();
+  const apply = useApply(route, drafts.settleApply);
+  const isApplying = useIsApplying(route);
 
   const currentOf = (change: Change) => {
     const { key, scope } = changeTarget(change);
     return variables.find((v) => v.key === key && v.scope === scope);
   };
 
-  const submit = () => {
-    const changes = drafts.changes;
-    apply.mutate(changes, {
-      onSuccess: (results) => {
-        setLastApply({ changes, results });
-        drafts.replaceAll(unappliedChanges(changes, results));
-      },
-    });
-  };
+  const submit = () => apply.mutate(drafts.changes);
 
   return (
     <div className={styles['review-view']}>
@@ -61,15 +44,11 @@ export const ReviewView = (props: ReviewViewProps) => {
             })}
           </ul>
           <div className={styles['review-view__actions']}>
-            <button
-              type="button"
-              onClick={drafts.clear}
-              disabled={apply.isPending}
-            >
+            <button type="button" onClick={drafts.clear} disabled={isApplying}>
               Discard all
             </button>
-            <button type="button" onClick={submit} disabled={apply.isPending}>
-              {apply.isPending
+            <button type="button" onClick={submit} disabled={isApplying}>
+              {isApplying
                 ? 'Applying…'
                 : `Apply ${drafts.changes.length} changes`}
             </button>
@@ -77,12 +56,13 @@ export const ReviewView = (props: ReviewViewProps) => {
         </>
       )}
       {apply.isError && <ErrorMessage error={apply.error} />}
-      {lastApply && (
+      {drafts.lastApply && (
         <section>
           <h2 className={styles['review-view__title']}>Last apply</h2>
           <ApplyResults
-            changes={lastApply.changes}
-            results={lastApply.results}
+            changes={drafts.lastApply.changes}
+            results={drafts.lastApply.results}
+            onRebase={drafts.rebase}
           />
         </section>
       )}

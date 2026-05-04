@@ -1,12 +1,24 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
-import { type Change, commands, type Variable } from './generated/bindings';
+import {
+  type Change,
+  type ChangeResult,
+  commands,
+  type Variable,
+} from './generated/bindings';
 
 export type ProjectRoute = { connectionId: string; projectId: number };
 
 export const variableKeys = {
   list: (route: ProjectRoute) =>
     ['variables', route.connectionId, route.projectId] as const,
+  apply: (route: ProjectRoute) =>
+    ['apply', route.connectionId, route.projectId] as const,
 };
 
 export const useVariables = (route: ProjectRoute) =>
@@ -27,15 +39,28 @@ export const useReveal = (route: ProjectRoute) =>
       ),
   });
 
-export const useApply = (route: ProjectRoute) => {
+/**
+ * Applies changes. `onApplied` is a hook-level callback, so it still runs when the calling
+ * component unmounts mid-apply.
+ */
+export const useApply = (
+  route: ProjectRoute,
+  onApplied: (sent: Change[], results: ChangeResult[]) => void,
+) => {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: variableKeys.apply(route),
     mutationFn: (changes: Change[]) =>
       commands.applyChanges(route.connectionId, route.projectId, changes),
+    onSuccess: (results, sent) => onApplied(sent, results),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: variableKeys.list(route) }),
   });
 };
+
+/** Whether an apply for this project is running, across remounts. */
+export const useIsApplying = (route: ProjectRoute) =>
+  useIsMutating({ mutationKey: variableKeys.apply(route) }) > 0;
 
 export const validateVariable = (variable: Variable) =>
   commands.validateVariable(variable);

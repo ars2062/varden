@@ -1,15 +1,26 @@
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 
-import type { Change } from '@/api';
+import type { Change, ChangeResult } from '@/api';
 
-import { changeTarget, removeDraft, upsertDraft } from './drafts.util';
+import {
+  changeTarget,
+  dropApplied,
+  rebaseDraft,
+  removeDraft,
+  upsertDraft,
+} from './drafts.util';
+
+export type LastApply = { changes: Change[]; results: ChangeResult[] };
 
 export type Drafts = {
   changes: Change[];
+  lastApply: LastApply | null;
   upsert: (change: Change) => void;
   discard: (key: string, scope: string) => void;
   clear: () => void;
-  replaceAll: (changes: Change[]) => void;
+  rebase: (key: string, scope: string, currentVersion: string | null) => void;
+  /** Records an apply's results and removes the drafts it wrote. Safe to call after unmount. */
+  settleApply: (sent: Change[], results: ChangeResult[]) => void;
   draftFor: (key: string, scope: string) => Change | undefined;
 };
 
@@ -23,6 +34,7 @@ export type DraftsProviderProps = {
 export const DraftsProvider = (props: DraftsProviderProps) => {
   const { children } = props;
   const [changes, setChanges] = useState<Change[]>([]);
+  const [lastApply, setLastApply] = useState<LastApply | null>(null);
 
   const drafts = useMemo<Drafts>(() => {
     const upsert = (change: Change) =>
@@ -30,14 +42,31 @@ export const DraftsProvider = (props: DraftsProviderProps) => {
     const discard = (key: string, scope: string) =>
       setChanges((c) => removeDraft(c, key, scope));
     const clear = () => setChanges([]);
-    const replaceAll = (next: Change[]) => setChanges(next);
+    const rebase = (
+      key: string,
+      scope: string,
+      currentVersion: string | null,
+    ) => setChanges((c) => rebaseDraft(c, key, scope, currentVersion));
+    const settleApply = (sent: Change[], results: ChangeResult[]) => {
+      setLastApply({ changes: sent, results });
+      setChanges((c) => dropApplied(c, sent, results));
+    };
     const draftFor = (key: string, scope: string) =>
       changes.find((c) => {
         const target = changeTarget(c);
         return target.key === key && target.scope === scope;
       });
-    return { changes, upsert, discard, clear, replaceAll, draftFor };
-  }, [changes]);
+    return {
+      changes,
+      lastApply,
+      upsert,
+      discard,
+      clear,
+      rebase,
+      settleApply,
+      draftFor,
+    };
+  }, [changes, lastApply]);
 
   return <DraftsContext value={drafts}>{children}</DraftsContext>;
 };
