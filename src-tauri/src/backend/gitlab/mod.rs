@@ -105,10 +105,7 @@ impl GitLab {
     ///
     /// @param secret a value to redact from any error message
     async fn send(&self, req: RequestBuilder, secret: Option<&str>) -> Result<Response, Error> {
-        let res = req
-            .send()
-            .await
-            .map_err(|e| Error::Network(e.without_url().to_string()))?;
+        let res = req.send().await.map_err(network)?;
         let status = res.status();
         if status.is_success() {
             return Ok(res);
@@ -138,6 +135,18 @@ impl GitLab {
             _ => Error::Network(message),
         })
     }
+}
+
+/// Maps a transport failure to [`Error::Network`], keeping the underlying cause (DNS, TLS, refused).
+fn network(e: reqwest::Error) -> Error {
+    let e = e.without_url();
+    let mut message = e.to_string();
+    let mut source = std::error::Error::source(&e);
+    while let Some(cause) = source {
+        message = format!("{message}: {cause}");
+        source = cause.source();
+    }
+    Error::Network(message)
 }
 
 fn decode(e: reqwest::Error) -> Error {

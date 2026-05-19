@@ -267,7 +267,10 @@ async fn error_message_never_contains_value() {
 async fn network_error_maps_to_error() {
     let gitlab = GitLab::new("http://127.0.0.1:1", "glpat-demo".into(), None).unwrap();
     let err = gitlab.list("1").await.unwrap_err();
-    assert!(matches!(err, Error::Network(_)), "{err:?}");
+    let Error::Network(message) = &err else {
+        panic!("{err:?}")
+    };
+    assert!(message.to_lowercase().contains("connect"), "{message}");
 }
 
 #[tokio::test]
