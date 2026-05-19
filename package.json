@@ -16,6 +16,11 @@
     "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib commands::tests::export_bindings"
   },
   "dependencies": {
+    "@mantine/core": "^9.8.2",
+    "@mantine/hooks": "^9.8.2",
+    "@mantine/notifications": "^9.8.2",
+    "@mantine/spotlight": "^9.8.2",
+    "@tabler/icons-react": "^3.53.0",
     "@tanstack/react-query": "^5.108.4",
     "@tauri-apps/api": "^2",
     "clsx": "^2.1.1",
