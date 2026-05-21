@@ -7,7 +7,7 @@ Name = `<kebab-name>.<kind>.<ext>`. The kind suffix is **singular**, except `con
 | Creating…                            | File                        | Example                      |
 | ------------------------------------ | --------------------------- | ---------------------------- |
 | React component                      | `x.component.tsx`           | `scope-matrix.component.tsx` |
-| Its styles                           | `x.module.scss` (same stem) | `scope-matrix.module.scss`   |
+| Its styles (only if Mantine can't)   | `x.module.scss` (same stem) | `scope-matrix.module.scss`   |
 | Route page                           | `x.page.tsx`                | `variables.page.tsx`         |
 | Hook                                 | `x.hook.ts` / `.hook.tsx`   | `pending-changes.hook.ts`    |
 | Types only                           | `x.type.ts`                 | `variable.type.ts`           |
@@ -35,7 +35,7 @@ Inside a directory, import siblings by file (`./matrix-cell.component`), not via
 ## Component shape
 
 ```tsx
-import styles from './scope-badge.module.scss';
+import { Badge } from '@mantine/core';
 
 export type ScopeBadgeProps = {
   scope: string;
@@ -44,7 +44,7 @@ export type ScopeBadgeProps = {
 
 export const ScopeBadge = (props: ScopeBadgeProps) => {
   const { scope, isInherited } = props;
-  return <span className={styles['scope-badge']}>{scope}</span>;
+  return <Badge variant={isInherited ? 'outline' : 'light'}>{scope}</Badge>;
 };
 ```
 
@@ -54,7 +54,15 @@ export const ScopeBadge = (props: ScopeBadgeProps) => {
 - Booleans read as booleans: `isMasked`, `hasDraft`, `canEdit`.
 - Default exports only for `*.page.tsx` (lazy routes).
 - Class names: `clsx` for conditionals.
-- Styles: Sass modules, BEM, nested with `&__element` / `&--modifier`, accessed as `styles['block__element']`.
+
+## UI and styling
+
+- **Build with Mantine first** (`@mantine/core`, plus `notifications`, `spotlight`, `hooks`). Layout and spacing go through Mantine components and style props (`<Stack gap="md">`, `<Text c="dimmed">`), not hand-written CSS. Theme lives in `src/theme.ts`.
+- Icons: `@tabler/icons-react`, `size={16}` in menus/buttons, `18`–`20` standalone.
+- **Sass modules only for what Mantine can't express** (e.g. the sticky matrix column): BEM, nested with `&__element` / `&--modifier`, accessed as `styles['block__element']`, colours and radii from Mantine CSS variables (`var(--mantine-color-body)`), never hex values.
+- Monospace input text: `styles={monoInput}` from `@/theme` (keeps the label in the UI font).
+- Component tests render through `render` from `@/test.utils`, which wraps the Mantine provider.
+- App icon: edit `src-tauri/icons/app-icon.svg`, then regenerate every size with `pnpm tauri icon src-tauri/icons/app-icon.svg` (delete the generated `ios/` folder). The in-app mark is `components/logo`.
 
 ## App folders
 
@@ -66,7 +74,7 @@ src/hooks/ src/constants/ src/utils/
 src/api/                        # *.query.ts: typed invoke() wrappers + TanStack Query hooks
 ```
 
-Each component gets its own folder: `x.component.tsx`, `x.module.scss`, `index.ts`, plus optional `x.type.ts` / `x.util.ts`.
+Each component gets its own folder: `x.component.tsx`, `index.ts`, plus optional `x.module.scss` (see UI and styling), `x.type.ts` / `x.util.ts`.
 
 ## Rust core (`src-tauri/`)
 
