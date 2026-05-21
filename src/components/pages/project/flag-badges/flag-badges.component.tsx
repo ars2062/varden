@@ -1,6 +1,6 @@
-import type { Flags, VariableKind } from '@/api';
+import { Badge, Group } from '@mantine/core';
 
-import styles from './flag-badges.module.scss';
+import type { Flags, VariableKind } from '@/api';
 
 export type FlagBadgesProps = {
   kind: VariableKind;
@@ -12,17 +12,19 @@ const flagNames = ['protected', 'masked', 'hidden', 'raw'] as const;
 export const FlagBadges = (props: FlagBadgesProps) => {
   const { kind, flags } = props;
   return (
-    <span className={styles['flag-badges']}>
+    <Group gap={4} wrap="nowrap">
       {kind === 'File' && (
-        <span className={styles['flag-badges__badge']}>file</span>
+        <Badge size="sm" variant="light" color="grape">
+          file
+        </Badge>
       )}
       {flagNames
         .filter((name) => flags[name])
         .map((name) => (
-          <span key={name} className={styles['flag-badges__badge']}>
+          <Badge key={name} size="sm" variant="default">
             {name}
-          </span>
+          </Badge>
         ))}
-    </span>
+    </Group>
   );
 };

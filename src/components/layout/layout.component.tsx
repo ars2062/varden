@@ -1,16 +1,15 @@
-import { Link, Outlet } from 'react-router';
+import { AppShell } from '@mantine/core';
+import { Outlet } from 'react-router';
 
-import styles from './layout.module.scss';
+import { Sidebar } from '@/components/sidebar';
 
 export const Layout = () => (
-  <div className={styles['layout']}>
-    <header className={styles['layout__header']}>
-      <Link to="/" className={styles['layout__brand']}>
-        Varden
-      </Link>
-    </header>
-    <main className={styles['layout__main']}>
+  <AppShell navbar={{ width: 270, breakpoint: 'xs' }} padding="lg">
+    <AppShell.Navbar>
+      <Sidebar />
+    </AppShell.Navbar>
+    <AppShell.Main>
       <Outlet />
-    </main>
-  </div>
+    </AppShell.Main>
+  </AppShell>
 );

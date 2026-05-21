@@ -1,19 +1,69 @@
-import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import {
+  Badge,
+  Button,
+  Group,
+  Kbd,
+  Loader,
+  SegmentedControl,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
+import { Spotlight, spotlight } from '@mantine/spotlight';
+import { IconListCheck, IconSearch } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 
-import { useVariables } from '@/api';
+import { useVariables, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
 import {
-  EditorDialog,
+  EditorDrawer,
   type EditorTarget,
   ReviewView,
   ScopeMatrix,
   ScopeView,
   VariableList,
-  type View,
-  ViewTabs,
 } from '@/components/pages/project';
-import { DraftsProvider, useDrafts, useProjectRoute } from '@/hooks';
+import {
+  DraftsProvider,
+  useDrafts,
+  useProjectRoute,
+  useRecentProjects,
+} from '@/hooks';
+
+type View = 'matrix' | 'list' | 'scope' | 'review';
+
+const views = [
+  { value: 'matrix', label: 'Matrix' },
+  { value: 'list', label: 'List' },
+  { value: 'scope', label: 'By scope' },
+];
+
+const VariableSearch = (props: {
+  variables: VariableMeta[];
+  onEdit: (t: EditorTarget) => void;
+}) => {
+  const { variables, onEdit } = props;
+  return (
+    <Spotlight
+      shortcut="mod+K"
+      nothingFound="No matching variable"
+      highlightQuery
+      scrollable
+      maxHeight={420}
+      searchProps={{
+        leftSection: <IconSearch size={18} />,
+        placeholder: 'Jump to a variable…',
+      }}
+      actions={variables.map((meta) => ({
+        id: `${meta.key}@${meta.scope}`,
+        label: meta.key,
+        description: `scope ${meta.scope}`,
+        onClick: () => onEdit({ key: meta.key, scope: meta.scope, meta }),
+      }))}
+    />
+  );
+};
 
 const ProjectView = () => {
   const { view } = useParams() as { view: View };
@@ -22,7 +72,12 @@ const ProjectView = () => {
   const drafts = useDrafts();
 
   if (variables.isError) return <ErrorMessage error={variables.error} />;
-  if (!variables.data) return <p>Loading…</p>;
+  if (!variables.data)
+    return (
+      <Group justify="center" py="xl">
+        <Loader />
+      </Group>
+    );
 
   const drafted = drafts.changes.flatMap((c) =>
     c.type === 'create' ? [c.var.meta] : [],
@@ -39,23 +94,82 @@ const ProjectView = () => {
       {view === 'list' && (
         <VariableList variables={variables.data} onEdit={setTarget} />
       )}
-      {view === 'review' && <ReviewView variables={variables.data} />}
       {view === 'scope' && (
         <ScopeView variables={variables.data} onEdit={setTarget} />
       )}
-      <EditorDialog target={target} onClose={() => setTarget(null)} />
+      {view === 'review' && <ReviewView variables={variables.data} />}
+      <VariableSearch variables={variables.data} onEdit={setTarget} />
+      <EditorDrawer target={target} onClose={() => setTarget(null)} />
     </>
+  );
+};
+
+const ProjectHeader = () => {
+  const { view } = useParams() as { view: View };
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const drafts = useDrafts();
+  const path = searchParams.get('path') ?? '';
+  const go = (next: string) =>
+    navigate(`../${next}?${searchParams}`, { relative: 'path' });
+
+  return (
+    <Group justify="space-between" wrap="nowrap">
+      <Stack gap={0}>
+        <Title order={3}>{path.split('/').pop()}</Title>
+        <Text size="sm" c="dimmed">
+          {path}
+        </Text>
+      </Stack>
+      <Group gap="sm" wrap="nowrap">
+        <Button
+          variant="default"
+          leftSection={<IconSearch size={16} />}
+          rightSection={<Kbd size="xs">⌘K</Kbd>}
+          onClick={() => spotlight.open()}
+        >
+          Search
+        </Button>
+        <SegmentedControl
+          value={view === 'review' ? '' : view}
+          onChange={go}
+          data={views}
+        />
+        <Button
+          variant={view === 'review' ? 'filled' : 'light'}
+          leftSection={<IconListCheck size={16} />}
+          rightSection={
+            drafts.changes.length > 0 ? (
+              <Badge size="sm" circle color="orange">
+                {drafts.changes.length}
+              </Badge>
+            ) : null
+          }
+          onClick={() => go('review')}
+        >
+          Review
+        </Button>
+      </Group>
+    </Group>
   );
 };
 
 export default function ProjectPage() {
   const route = useProjectRoute();
   const [searchParams] = useSearchParams();
+  const { remember } = useRecentProjects();
+  const path = searchParams.get('path') ?? '';
+
+  useEffect(() => {
+    if (path) remember({ ...route, path });
+  }, [route.connectionId, route.projectId, path, remember]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <DraftsProvider key={`${route.connectionId}/${route.projectId}`}>
-      <h1>{searchParams.get('path')}</h1>
-      <ViewTabs />
-      <ProjectView />
+      <Stack gap="lg">
+        <ProjectHeader />
+        <ProjectView />
+      </Stack>
     </DraftsProvider>
   );
 }

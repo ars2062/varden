@@ -1,10 +1,12 @@
+import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import { IconCloudUpload } from '@tabler/icons-react';
+
 import { type Change, useApply, useIsApplying, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
 import { changeTarget, useDrafts, useProjectRoute } from '@/hooks';
 
 import { ApplyResults } from '../apply-results';
 import { ChangeDiff } from '../change-diff';
-import styles from './review-view.module.scss';
 
 export type ReviewViewProps = {
   variables: VariableMeta[];
@@ -16,21 +18,25 @@ export const ReviewView = (props: ReviewViewProps) => {
   const route = useProjectRoute();
   const apply = useApply(route, drafts.settleApply);
   const isApplying = useIsApplying(route);
+  const count = drafts.changes.length;
 
   const currentOf = (change: Change) => {
     const { key, scope } = changeTarget(change);
     return variables.find((v) => v.key === key && v.scope === scope);
   };
 
-  const submit = () => apply.mutate(drafts.changes);
-
   return (
-    <div className={styles['review-view']}>
-      {drafts.changes.length === 0 ? (
-        <p className={styles['review-view__empty']}>No pending changes.</p>
+    <Stack gap="lg">
+      {count === 0 ? (
+        <Paper withBorder p="xl" ta="center">
+          <Text c="dimmed">
+            No pending changes. Edits you make land here before they reach
+            GitLab.
+          </Text>
+        </Paper>
       ) : (
         <>
-          <ul className={styles['review-view__list']}>
+          <Stack gap="xs">
             {drafts.changes.map((change) => {
               const { key, scope } = changeTarget(change);
               return (
@@ -42,30 +48,38 @@ export const ReviewView = (props: ReviewViewProps) => {
                 />
               );
             })}
-          </ul>
-          <div className={styles['review-view__actions']}>
-            <button type="button" onClick={drafts.clear} disabled={isApplying}>
+          </Stack>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={drafts.clear}
+              disabled={isApplying}
+            >
               Discard all
-            </button>
-            <button type="button" onClick={submit} disabled={isApplying}>
-              {isApplying
-                ? 'Applying…'
-                : `Apply ${drafts.changes.length} changes`}
-            </button>
-          </div>
+            </Button>
+            <Button
+              leftSection={<IconCloudUpload size={16} />}
+              loading={isApplying}
+              onClick={() => apply.mutate(drafts.changes)}
+            >
+              Apply {count} {count === 1 ? 'change' : 'changes'} to GitLab
+            </Button>
+          </Group>
         </>
       )}
       {apply.isError && <ErrorMessage error={apply.error} />}
       {drafts.lastApply && (
-        <section>
-          <h2 className={styles['review-view__title']}>Last apply</h2>
+        <Paper withBorder p="md">
+          <Title order={5} mb="sm">
+            Last apply
+          </Title>
           <ApplyResults
             changes={drafts.lastApply.changes}
             results={drafts.lastApply.results}
             onRebase={drafts.rebase}
           />
-        </section>
+        </Paper>
       )}
-    </div>
+    </Stack>
   );
 };

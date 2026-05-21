@@ -1,12 +1,15 @@
+import { Code, Group, Select, Table, Text, TextInput } from '@mantine/core';
+import { IconSearch } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import type { VariableMeta } from '@/api';
 import { useDrafts } from '@/hooks';
 
-import type { EditorTarget } from '../editor-dialog';
+import { DraftBadge } from '../draft-badge';
+import type { EditorTarget } from '../editor-drawer';
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
-import styles from './variable-list.module.scss';
+import { RowMenu } from '../row-menu';
 import { filterVariables, type ListFilter } from './variable-list.util';
 
 export type VariableListProps = {
@@ -25,74 +28,102 @@ export const VariableList = (props: VariableListProps) => {
   const rows = filterVariables(variables, filter);
 
   return (
-    <div className={styles['variable-list']}>
-      <div className={styles['variable-list__filters']}>
-        <input
-          placeholder="Search keys"
+    <>
+      <Group mb="md">
+        <TextInput
+          placeholder="Filter keys"
+          leftSection={<IconSearch size={16} />}
           value={filter.search}
-          onChange={(e) => setFilter({ ...filter, search: e.target.value })}
+          onChange={(e) =>
+            setFilter({ ...filter, search: e.currentTarget.value })
+          }
         />
-        <select
+        <Select
+          w={140}
           value={filter.kind}
-          onChange={(e) =>
-            setFilter({ ...filter, kind: e.target.value as ListFilter['kind'] })
+          allowDeselect={false}
+          onChange={(value) =>
+            setFilter({ ...filter, kind: value as ListFilter['kind'] })
           }
-        >
-          <option value="all">All types</option>
-          <option value="Env">Variables</option>
-          <option value="File">Files</option>
-        </select>
-        <select
+          data={[
+            { value: 'all', label: 'All types' },
+            { value: 'Env', label: 'Variables' },
+            { value: 'File', label: 'Files' },
+          ]}
+        />
+        <Select
+          w={140}
           value={filter.flag}
-          onChange={(e) =>
-            setFilter({ ...filter, flag: e.target.value as ListFilter['flag'] })
+          allowDeselect={false}
+          onChange={(value) =>
+            setFilter({ ...filter, flag: value as ListFilter['flag'] })
           }
-        >
-          <option value="any">Any flags</option>
-          <option value="protected">Protected</option>
-          <option value="masked">Masked</option>
-          <option value="hidden">Hidden</option>
-          <option value="raw">Raw</option>
-        </select>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Key</th>
-            <th>Scope</th>
-            <th>Flags</th>
-            <th>Value</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((meta) => (
-            <tr key={`${meta.key}@${meta.scope}`}>
-              <td className={styles['variable-list__key']}>{meta.key}</td>
-              <td>{meta.scope}</td>
-              <td>
-                <FlagBadges kind={meta.kind} flags={meta.flags} />
-              </td>
-              <td>
-                <RevealValue meta={meta} />
-              </td>
-              <td className={styles['variable-list__actions']}>
-                {drafts.draftFor(meta.key, meta.scope) && (
-                  <span className={styles['variable-list__draft']}>draft</span>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onEdit({ key: meta.key, scope: meta.scope, meta })
-                  }
-                >
-                  Edit
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          data={[
+            { value: 'any', label: 'Any flags' },
+            { value: 'protected', label: 'Protected' },
+            { value: 'masked', label: 'Masked' },
+            { value: 'hidden', label: 'Hidden' },
+            { value: 'raw', label: 'Raw' },
+          ]}
+        />
+      </Group>
+      <Table highlightOnHover verticalSpacing="xs">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Key</Table.Th>
+            <Table.Th>Scope</Table.Th>
+            <Table.Th>Flags</Table.Th>
+            <Table.Th>Value</Table.Th>
+            <Table.Th w={110} />
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((meta) => {
+            const isDeleted =
+              drafts.draftFor(meta.key, meta.scope)?.type === 'delete';
+            return (
+              <Table.Tr
+                key={`${meta.key}@${meta.scope}`}
+                opacity={isDeleted ? 0.55 : 1}
+              >
+                <Table.Td>
+                  <Text
+                    ff="monospace"
+                    size="sm"
+                    td={isDeleted ? 'line-through' : undefined}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() =>
+                      onEdit({ key: meta.key, scope: meta.scope, meta })
+                    }
+                  >
+                    {meta.key}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  <Code>{meta.scope}</Code>
+                </Table.Td>
+                <Table.Td>
+                  <FlagBadges kind={meta.kind} flags={meta.flags} />
+                </Table.Td>
+                <Table.Td>
+                  <RevealValue meta={meta} />
+                </Table.Td>
+                <Table.Td>
+                  <Group gap={4} justify="flex-end" wrap="nowrap">
+                    <DraftBadge varKey={meta.key} scope={meta.scope} />
+                    <RowMenu entries={[meta]} onEdit={onEdit} />
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+      {rows.length === 0 && (
+        <Text c="dimmed" ta="center" py="xl">
+          No variables match.
+        </Text>
+      )}
+    </>
   );
 };

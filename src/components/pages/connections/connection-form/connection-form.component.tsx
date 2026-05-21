@@ -1,9 +1,17 @@
+import {
+  Button,
+  Paper,
+  PasswordInput,
+  Stack,
+  Textarea,
+  TextInput,
+  Title,
+} from '@mantine/core';
 import { type FormEvent, useState } from 'react';
 
 import { useAddConnection } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-
-import styles from './connection-form.module.scss';
+import { monoInput } from '@/theme';
 
 const empty = { name: '', baseUrl: 'https://', token: '', caPem: '' };
 
@@ -20,49 +28,46 @@ export const ConnectionForm = () => {
   };
 
   return (
-    <form className={styles['connection-form']} onSubmit={submit}>
-      <h2 className={styles['connection-form__title']}>
-        Add a GitLab instance
-      </h2>
-      <label className={styles['connection-form__field']}>
-        Name
-        <input
+    <Paper withBorder p="lg" maw={480} component="form" onSubmit={submit}>
+      <Stack>
+        <Title order={4}>Add a GitLab instance</Title>
+        <TextInput
+          label="Name"
+          placeholder="Work GitLab"
           required
           value={form.name}
-          onChange={(e) => update('name')(e.target.value)}
+          onChange={(e) => update('name')(e.currentTarget.value)}
         />
-      </label>
-      <label className={styles['connection-form__field']}>
-        URL
-        <input
+        <TextInput
+          label="URL"
           required
           type="url"
           value={form.baseUrl}
-          onChange={(e) => update('baseUrl')(e.target.value)}
+          onChange={(e) => update('baseUrl')(e.currentTarget.value)}
         />
-      </label>
-      <label className={styles['connection-form__field']}>
-        Personal access token (api scope)
-        <input
+        <PasswordInput
+          label="Personal access token"
+          description="Needs the api scope and Maintainer role on the projects you manage. Stored in the system keychain."
           required
-          type="password"
           autoComplete="off"
           value={form.token}
-          onChange={(e) => update('token')(e.target.value)}
+          onChange={(e) => update('token')(e.currentTarget.value)}
         />
-      </label>
-      <label className={styles['connection-form__field']}>
-        CA certificate (PEM, optional)
-        <textarea
-          rows={3}
+        <Textarea
+          label="CA certificate"
+          description="Only for instances with a private certificate authority (PEM)."
+          autosize
+          minRows={2}
+          maxRows={6}
+          styles={monoInput}
           value={form.caPem}
-          onChange={(e) => update('caPem')(e.target.value)}
+          onChange={(e) => update('caPem')(e.currentTarget.value)}
         />
-      </label>
-      {addConnection.isError && <ErrorMessage error={addConnection.error} />}
-      <button type="submit" disabled={addConnection.isPending}>
-        {addConnection.isPending ? 'Checking…' : 'Add'}
-      </button>
-    </form>
+        {addConnection.isError && <ErrorMessage error={addConnection.error} />}
+        <Button type="submit" loading={addConnection.isPending}>
+          Check and add
+        </Button>
+      </Stack>
+    </Paper>
   );
 };

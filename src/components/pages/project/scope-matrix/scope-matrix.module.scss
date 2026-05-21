@@ -1,45 +1,21 @@
 .scope-matrix {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-
-  &__toolbar {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  &__scroll {
-    overflow-x: auto;
-  }
-
   &__key {
-    font-family: var(--mono);
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--mantine-color-body);
     white-space: nowrap;
   }
 
   &__cell {
+    display: block;
     width: 100%;
-    min-width: 72px;
-    border-style: dashed;
-    background: transparent;
-    white-space: nowrap;
-  }
+    min-width: 84px;
+    padding: 4px 6px;
+    border-radius: var(--mantine-radius-sm);
 
-  &__cell--set {
-    border-style: solid;
-    background: var(--surface);
-  }
-
-  &__cell--inherited {
-    color: var(--muted);
-  }
-
-  &__cell--missing {
-    color: var(--muted);
-  }
-
-  &__cell--draft {
-    border-color: var(--warning);
-    color: var(--warning);
+    &:hover {
+      background: var(--mantine-color-default-hover);
+    }
   }
 }

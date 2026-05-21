@@ -1,11 +1,27 @@
-import clsx from 'clsx';
+import {
+  Badge,
+  Button,
+  Group,
+  Popover,
+  Table,
+  Text,
+  TextInput,
+  UnstyledButton,
+} from '@mantine/core';
+import {
+  IconColumnInsertRight,
+  IconPlus,
+  IconSearch,
+} from '@tabler/icons-react';
 import { type FormEvent, useState } from 'react';
 
-import type { Change, VariableMeta } from '@/api';
+import type { VariableMeta } from '@/api';
 import { useDrafts } from '@/hooks';
-import { buildMatrix, type MatrixCell } from '@/utils';
+import { buildMatrix } from '@/utils';
 
-import type { EditorTarget } from '../editor-dialog';
+import type { EditorTarget } from '../editor-drawer';
+import { RowMenu } from '../row-menu';
+import { MatrixCell } from './matrix-cell.component';
 import styles from './scope-matrix.module.scss';
 
 export type ScopeMatrixProps = {
@@ -13,95 +29,144 @@ export type ScopeMatrixProps = {
   onEdit: (target: EditorTarget) => void;
 };
 
-const cellLabel = (cell: MatrixCell, draft: Change | undefined) => {
-  if (draft?.type === 'delete') return 'delete';
-  if (draft) return 'edited';
-  if (cell.state === 'set') return 'set';
-  if (cell.state === 'inherited') return `↳ ${cell.meta?.scope}`;
-  return '—';
-};
-
 export const ScopeMatrix = (props: ScopeMatrixProps) => {
   const { variables, onEdit } = props;
   const drafts = useDrafts();
   const [extraScopes, setExtraScopes] = useState<string[]>([]);
   const [newScope, setNewScope] = useState('');
-  const [newKey, setNewKey] = useState('');
+  const [isAddingScope, setIsAddingScope] = useState(false);
+  const [search, setSearch] = useState('');
   const matrix = buildMatrix(variables, extraScopes);
+  const keys = matrix.keys.filter((key) =>
+    key.toLowerCase().includes(search.trim().toLowerCase()),
+  );
 
   const addScope = (event: FormEvent) => {
     event.preventDefault();
     if (newScope.trim()) setExtraScopes([...extraScopes, newScope.trim()]);
     setNewScope('');
-  };
-
-  const addKey = (event: FormEvent) => {
-    event.preventDefault();
-    if (newKey.trim()) onEdit({ key: newKey.trim(), scope: '*' });
-    setNewKey('');
+    setIsAddingScope(false);
   };
 
   const edit = (key: string, scope: string) => {
     const cell = matrix.cell(key, scope);
-    onEdit({ key, scope, meta: cell.state === 'set' ? cell.meta : undefined });
+    const isOnServer = cell.state === 'set' && cell.meta?.version !== '';
+    onEdit({ key, scope, meta: isOnServer ? cell.meta : undefined });
   };
 
+  const setEntries = (key: string) =>
+    matrix.scopes.flatMap((scope) => {
+      const cell = matrix.cell(key, scope);
+      return cell.state === 'set' && cell.meta && cell.meta.version !== ''
+        ? [cell.meta]
+        : [];
+    });
+
   return (
-    <div className={styles['scope-matrix']}>
-      <div className={styles['scope-matrix__toolbar']}>
-        <form onSubmit={addKey}>
-          <input
-            placeholder="New key"
-            value={newKey}
-            onChange={(e) => setNewKey(e.target.value)}
-          />
-        </form>
-        <form onSubmit={addScope}>
-          <input
-            placeholder="Add scope column"
-            value={newScope}
-            onChange={(e) => setNewScope(e.target.value)}
-          />
-        </form>
-      </div>
-      <div className={styles['scope-matrix__scroll']}>
-        <table>
-          <thead>
-            <tr>
-              <th>Key</th>
+    <>
+      <Group mb="md" justify="space-between">
+        <TextInput
+          placeholder="Filter keys"
+          leftSection={<IconSearch size={16} />}
+          value={search}
+          onChange={(e) => setSearch(e.currentTarget.value)}
+        />
+        <Group gap="xs">
+          <Popover
+            opened={isAddingScope}
+            onChange={setIsAddingScope}
+            position="bottom-end"
+            trapFocus
+          >
+            <Popover.Target>
+              <Button
+                variant="default"
+                leftSection={<IconColumnInsertRight size={16} />}
+                onClick={() => setIsAddingScope((o) => !o)}
+              >
+                Scope
+              </Button>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <form onSubmit={addScope}>
+                <TextInput
+                  placeholder="e.g. develop or review/*"
+                  value={newScope}
+                  onChange={(e) => setNewScope(e.currentTarget.value)}
+                />
+              </form>
+            </Popover.Dropdown>
+          </Popover>
+          <Button
+            leftSection={<IconPlus size={16} />}
+            onClick={() => onEdit({ key: '', scope: '*' })}
+          >
+            Variable
+          </Button>
+        </Group>
+      </Group>
+      <Table.ScrollContainer minWidth={480}>
+        <Table
+          highlightOnHover
+          withColumnBorders
+          verticalSpacing={6}
+          className={styles['scope-matrix']}
+        >
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th className={styles['scope-matrix__key']}>Key</Table.Th>
               {matrix.scopes.map((scope) => (
-                <th key={scope}>{scope}</th>
+                <Table.Th key={scope} ta="center">
+                  {scope}
+                </Table.Th>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {matrix.keys.map((key) => (
-              <tr key={key}>
-                <td className={styles['scope-matrix__key']}>{key}</td>
-                {matrix.scopes.map((scope) => {
-                  const cell = matrix.cell(key, scope);
-                  const draft = drafts.draftFor(key, scope);
-                  return (
-                    <td key={scope}>
-                      <button
-                        type="button"
-                        className={clsx(
-                          styles['scope-matrix__cell'],
-                          styles[`scope-matrix__cell--${cell.state}`],
-                          draft && styles['scope-matrix__cell--draft'],
-                        )}
-                        onClick={() => edit(key, scope)}
-                      >
-                        {cellLabel(cell, draft)}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
+              <Table.Th w={44} />
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {keys.map((key) => (
+              <Table.Tr key={key}>
+                <Table.Td className={styles['scope-matrix__key']}>
+                  <Text ff="monospace" size="sm">
+                    {key}
+                  </Text>
+                </Table.Td>
+                {matrix.scopes.map((scope) => (
+                  <Table.Td key={scope} p={4}>
+                    <MatrixCell
+                      cell={matrix.cell(key, scope)}
+                      draft={drafts.draftFor(key, scope)}
+                      onClick={() => edit(key, scope)}
+                    />
+                  </Table.Td>
+                ))}
+                <Table.Td p={4}>
+                  {setEntries(key).length > 0 && (
+                    <RowMenu entries={setEntries(key)} onEdit={onEdit} />
+                  )}
+                </Table.Td>
+              </Table.Tr>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {keys.length === 0 && (
+        <Text c="dimmed" ta="center" py="xl">
+          No variables.{' '}
+          <UnstyledButton
+            c="indigo"
+            onClick={() => onEdit({ key: '', scope: '*' })}
+          >
+            Add one
+          </UnstyledButton>
+        </Text>
+      )}
+      <Group gap="md" mt="md">
+        <Badge variant="light">set</Badge>
+        <Text size="xs" c="dimmed">
+          ↳ inherited from another scope · — not set
+        </Text>
+      </Group>
+    </>
   );
 };

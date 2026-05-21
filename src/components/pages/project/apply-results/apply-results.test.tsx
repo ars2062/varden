@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 
 import type { Change, ChangeResult } from '@/api';
+import { render } from '@/test.utils';
 
 import { ApplyResults } from './apply-results.component';
 

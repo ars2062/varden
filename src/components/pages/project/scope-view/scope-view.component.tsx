@@ -1,12 +1,14 @@
+import { Autocomplete, Button, Code, Group, Table, Text } from '@mantine/core';
 import { useState } from 'react';
 
 import type { VariableMeta } from '@/api';
 import { resolveScope } from '@/utils';
 
-import type { EditorTarget } from '../editor-dialog';
+import { DraftBadge } from '../draft-badge';
+import type { EditorTarget } from '../editor-drawer';
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
-import styles from './scope-view.module.scss';
+import { RowMenu } from '../row-menu';
 
 export type ScopeViewProps = {
   variables: VariableMeta[];
@@ -22,67 +24,66 @@ export const ScopeView = (props: ScopeViewProps) => {
   const resolved = resolveScope(variables, env);
 
   return (
-    <div className={styles['scope-view']}>
-      <label className={styles['scope-view__picker']}>
-        Environment
-        <input
-          list="scope-view-scopes"
+    <>
+      <Group mb="md" align="flex-end">
+        <Autocomplete
+          label="What a pipeline in this environment receives"
+          placeholder="Environment name"
+          w={320}
+          data={scopes}
           value={env}
-          onChange={(e) => setEnv(e.target.value)}
+          onChange={setEnv}
         />
-        <datalist id="scope-view-scopes">
-          {scopes.map((scope) => (
-            <option key={scope} value={scope} />
-          ))}
-        </datalist>
-      </label>
-      <table>
-        <thead>
-          <tr>
-            <th>Key</th>
-            <th>From scope</th>
-            <th>Flags</th>
-            <th>Value</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {resolved.map((meta) => (
-            <tr key={meta.key}>
-              <td className={styles['scope-view__key']}>{meta.key}</td>
-              <td
-                className={
-                  meta.scope === env
-                    ? undefined
-                    : styles['scope-view__inherited']
-                }
-              >
-                {meta.scope}
-              </td>
-              <td>
-                <FlagBadges kind={meta.kind} flags={meta.flags} />
-              </td>
-              <td>
-                <RevealValue meta={meta} />
-              </td>
-              <td>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onEdit({
-                      key: meta.key,
-                      scope: env,
-                      meta: meta.scope === env ? meta : undefined,
-                    })
-                  }
-                >
-                  {meta.scope === env ? 'Edit' : 'Override here'}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      </Group>
+      <Table highlightOnHover verticalSpacing="xs">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Key</Table.Th>
+            <Table.Th>From scope</Table.Th>
+            <Table.Th>Flags</Table.Th>
+            <Table.Th>Value</Table.Th>
+            <Table.Th />
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {resolved.map((meta) => {
+            const isExact = meta.scope === env;
+            return (
+              <Table.Tr key={meta.key}>
+                <Table.Td>
+                  <Text ff="monospace" size="sm">
+                    {meta.key}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  <Code c={isExact ? undefined : 'dimmed'}>{meta.scope}</Code>
+                </Table.Td>
+                <Table.Td>
+                  <FlagBadges kind={meta.kind} flags={meta.flags} />
+                </Table.Td>
+                <Table.Td>
+                  <RevealValue meta={meta} />
+                </Table.Td>
+                <Table.Td>
+                  <Group gap={4} justify="flex-end" wrap="nowrap">
+                    <DraftBadge varKey={meta.key} scope={meta.scope} />
+                    {!isExact && env && (
+                      <Button
+                        size="compact-sm"
+                        variant="subtle"
+                        onClick={() => onEdit({ key: meta.key, scope: env })}
+                      >
+                        Override here
+                      </Button>
+                    )}
+                    <RowMenu entries={[meta]} onEdit={onEdit} />
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </>
   );
 };

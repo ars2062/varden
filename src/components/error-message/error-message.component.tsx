@@ -1,6 +1,7 @@
-import { toCommandError } from '@/api';
+import { Alert } from '@mantine/core';
+import { IconAlertTriangle } from '@tabler/icons-react';
 
-import styles from './error-message.module.scss';
+import { toCommandError } from '@/api';
 
 export type ErrorMessageProps = {
   error: unknown;
@@ -11,6 +12,7 @@ const explanations: Record<string, string> = {
     "Token rejected. Check it hasn't expired and has the api scope.",
   Forbidden: 'Access denied. Managing variables needs the Maintainer role.',
   NotFound: 'Not found. It may have been deleted.',
+  Network: "Couldn't reach GitLab. Check the URL and your VPN.",
   Keychain: "Couldn't read the token from the system keychain.",
 };
 
@@ -18,11 +20,14 @@ export const ErrorMessage = (props: ErrorMessageProps) => {
   const { error } = props;
   const { code, message } = toCommandError(error);
   return (
-    <div role="alert" className={styles['error-message']}>
-      {explanations[code] && (
-        <p className={styles['error-message__title']}>{explanations[code]}</p>
-      )}
-      <p className={styles['error-message__detail']}>{message}</p>
-    </div>
+    <Alert
+      role="alert"
+      color="red"
+      variant="light"
+      icon={<IconAlertTriangle size={18} />}
+      title={explanations[code] ?? 'Something went wrong'}
+    >
+      {message}
+    </Alert>
   );
 };

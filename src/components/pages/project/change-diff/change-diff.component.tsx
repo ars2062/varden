@@ -1,3 +1,14 @@
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Code,
+  Group,
+  Paper,
+  Text,
+  Tooltip,
+} from '@mantine/core';
+import { IconArrowRight, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import type { Change, VariableMeta } from '@/api';
@@ -5,7 +16,6 @@ import { changeTarget } from '@/hooks';
 
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
-import styles from './change-diff.module.scss';
 
 export type ChangeDiffProps = {
   change: Change;
@@ -13,17 +23,25 @@ export type ChangeDiffProps = {
   onDiscard: () => void;
 };
 
+const typeColors = { create: 'teal', update: 'yellow', delete: 'red' } as const;
+
 const NewValue = (props: { value: string | null }) => {
   const { value } = props;
   const [isShown, setIsShown] = useState(false);
   if (value === null)
-    return <span className={styles['change-diff__muted']}>unchanged</span>;
+    return (
+      <Text size="sm" c="dimmed" fs="italic">
+        value unchanged
+      </Text>
+    );
   return isShown ? (
-    <code className={styles['change-diff__value']}>{value}</code>
+    <Code block maw={420} style={{ whiteSpace: 'pre-wrap' }}>
+      {value}
+    </Code>
   ) : (
-    <button type="button" onClick={() => setIsShown(true)}>
+    <Button size="compact-sm" variant="subtle" onClick={() => setIsShown(true)}>
       Show new value
-    </button>
+    </Button>
   );
 };
 
@@ -31,29 +49,36 @@ export const ChangeDiff = (props: ChangeDiffProps) => {
   const { change, current, onDiscard } = props;
   const { key, scope } = changeTarget(change);
   return (
-    <li className={styles['change-diff']}>
-      <span className={styles[`change-diff__type--${change.type}`]}>
-        {change.type}
-      </span>
-      <code
-        className={styles['change-diff__target']}
-      >{`${key} @ ${scope}`}</code>
-      <span className={styles['change-diff__values']}>
-        {current && <RevealValue meta={current} />}
-        {change.type !== 'delete' && (
-          <>
-            {current && '→'}
-            <FlagBadges
-              kind={change.var.meta.kind}
-              flags={change.var.meta.flags}
-            />
-            <NewValue value={change.var.value} />
-          </>
-        )}
-      </span>
-      <button type="button" onClick={onDiscard}>
-        Discard
-      </button>
-    </li>
+    <Paper withBorder p="sm">
+      <Group wrap="nowrap" align="flex-start">
+        <Badge color={typeColors[change.type]} variant="light" w={72}>
+          {change.type}
+        </Badge>
+        <Group gap={6} w={260} wrap="nowrap">
+          <Text ff="monospace" size="sm" fw={600} truncate>
+            {key}
+          </Text>
+          <Code>{scope}</Code>
+        </Group>
+        <Group gap="xs" flex={1}>
+          {current && <RevealValue meta={current} />}
+          {change.type !== 'delete' && (
+            <>
+              {current && <IconArrowRight size={16} />}
+              <FlagBadges
+                kind={change.var.meta.kind}
+                flags={change.var.meta.flags}
+              />
+              <NewValue value={change.var.value} />
+            </>
+          )}
+        </Group>
+        <Tooltip label="Discard this change">
+          <ActionIcon variant="subtle" color="gray" onClick={onDiscard}>
+            <IconX size={16} />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
+    </Paper>
   );
 };

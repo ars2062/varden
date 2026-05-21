@@ -1,0 +1,83 @@
+import { Code, Drawer, Group, Loader, Text } from '@mantine/core';
+import { useEffect } from 'react';
+
+import { type Change, useReveal, type VariableMeta } from '@/api';
+import { ErrorMessage } from '@/components/error-message';
+import { useDrafts, useProjectRoute } from '@/hooks';
+
+import { VariableEditor } from '../variable-editor';
+
+export type EditorTarget = { key: string; scope: string; meta?: VariableMeta };
+
+export type EditorDrawerProps = {
+  target: EditorTarget | null;
+  onClose: () => void;
+};
+
+const EditorBody = (props: { target: EditorTarget; onClose: () => void }) => {
+  const { target, onClose } = props;
+  const drafts = useDrafts();
+  const reveal = useReveal(useProjectRoute());
+  const shouldLoad = !!target.meta && !target.meta.flags.hidden;
+
+  useEffect(() => {
+    if (shouldLoad) reveal.mutate({ key: target.key, scope: target.scope });
+    // Load once per opened target.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = (change: Change) => {
+    drafts.upsert(change);
+    onClose();
+  };
+
+  if (reveal.isError) return <ErrorMessage error={reveal.error} />;
+  if (shouldLoad && !reveal.isSuccess)
+    return (
+      <Group justify="center" py="xl">
+        <Loader />
+      </Group>
+    );
+
+  return (
+    <VariableEditor
+      meta={target.meta}
+      draft={drafts.draftFor(target.key, target.scope)}
+      target={target}
+      original={reveal.data ?? null}
+      onSave={save}
+      onDelete={save}
+      onCancel={onClose}
+    />
+  );
+};
+
+/** Right-hand drawer that edits one variable and stores the result as a draft. */
+export const EditorDrawer = (props: EditorDrawerProps) => {
+  const { target, onClose } = props;
+  return (
+    <Drawer
+      opened={!!target}
+      onClose={onClose}
+      position="right"
+      size="lg"
+      title={
+        target?.meta ? (
+          <Text fw={600}>
+            Edit <Code>{target.key}</Code> in <Code>{target.scope}</Code>
+          </Text>
+        ) : (
+          <Text fw={600}>New variable</Text>
+        )
+      }
+    >
+      {target && (
+        <EditorBody
+          key={`${target.key}@${target.scope}`}
+          target={target}
+          onClose={onClose}
+        />
+      )}
+    </Drawer>
+  );
+};

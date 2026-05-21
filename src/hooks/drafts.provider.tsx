@@ -1,3 +1,4 @@
+import { notifications } from '@mantine/notifications';
 import { createContext, type ReactNode, use, useMemo, useState } from 'react';
 
 import type { Change, ChangeResult } from '@/api';
@@ -22,6 +23,22 @@ export type Drafts = {
   /** Records an apply's results and removes the drafts it wrote. Safe to call after unmount. */
   settleApply: (sent: Change[], results: ChangeResult[]) => void;
   draftFor: (key: string, scope: string) => Change | undefined;
+};
+
+const applySummary = (results: ChangeResult[]) => {
+  const applied = results.filter((r) => r.type === 'applied').length;
+  const problems = results.length - applied;
+  return problems === 0
+    ? {
+        color: 'teal',
+        title: 'Applied',
+        message: `${applied} change${applied === 1 ? '' : 's'} written to GitLab.`,
+      }
+    : {
+        color: 'yellow',
+        title: `${problems} change${problems === 1 ? '' : 's'} need attention`,
+        message: `${applied} applied. See Review for details.`,
+      };
 };
 
 const DraftsContext = createContext<Drafts | null>(null);
@@ -49,6 +66,7 @@ export const DraftsProvider = (props: DraftsProviderProps) => {
     ) => setChanges((c) => rebaseDraft(c, key, scope, currentVersion));
     const settleApply = (sent: Change[], results: ChangeResult[]) => {
       setLastApply({ changes: sent, results });
+      notifications.show(applySummary(results));
       setChanges((c) => dropApplied(c, sent, results));
     };
     const draftFor = (key: string, scope: string) =>
