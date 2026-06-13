@@ -24,6 +24,14 @@ pub enum Change {
         scope: String,
         base_version: String,
     },
+    /// Copies `key` from one scope to another; the core reads the source value at apply time.
+    /// `base_version` is `None` when the target must not exist yet.
+    Copy {
+        key: String,
+        from_scope: String,
+        to_scope: String,
+        base_version: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]

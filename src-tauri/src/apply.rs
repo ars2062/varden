@@ -1,6 +1,6 @@
 use crate::backend::Backend;
 use crate::error::Error;
-use crate::model::{Change, ChangeResult, Level, validate};
+use crate::model::{Change, ChangeResult, Issue, Level, Variable, validate};
 
 /// Applies changes one by one, in order.
 ///
@@ -20,6 +20,60 @@ pub async fn apply(
 }
 
 async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> ChangeResult {
+    match change {
+        Change::Copy {
+            key,
+            from_scope,
+            to_scope,
+            base_version,
+        } => match resolve_copy(backend, collection, key, from_scope, to_scope, base_version).await
+        {
+            Ok(resolved) => apply_checked(backend, collection, &resolved).await,
+            Err(result) => result,
+        },
+        _ => apply_checked(backend, collection, change).await,
+    }
+}
+
+/// Turns a copy into the create or update it amounts to, reading the source value.
+async fn resolve_copy(
+    backend: &dyn Backend,
+    collection: &str,
+    key: &str,
+    from_scope: &str,
+    to_scope: &str,
+    base_version: &Option<String>,
+) -> Result<Change, ChangeResult> {
+    let source = backend
+        .get(collection, key, from_scope)
+        .await
+        .map_err(|error| ChangeResult::Failed { error })?;
+    if source.value.is_none() {
+        return Err(ChangeResult::Invalid {
+            issues: vec![Issue {
+                level: Level::Error,
+                field: "value",
+                message: "Hidden values can't be copied. Re-enter it in the target scope.".into(),
+            }],
+        });
+    }
+    let var = Variable::new(
+        key,
+        to_scope,
+        source.meta.kind,
+        source.meta.flags,
+        source.value,
+    );
+    Ok(match base_version {
+        None => Change::Create { var },
+        Some(base_version) => Change::Update {
+            var,
+            base_version: base_version.clone(),
+        },
+    })
+}
+
+async fn apply_checked(backend: &dyn Backend, collection: &str, change: &Change) -> ChangeResult {
     if let Change::Create { var } | Change::Update { var, .. } = change {
         let issues = validate(var);
         if issues.iter().any(|i| i.level == Level::Error) {
@@ -29,6 +83,7 @@ async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> 
     let (key, scope) = match change {
         Change::Create { var } | Change::Update { var, .. } => (&var.meta.key, &var.meta.scope),
         Change::Delete { key, scope, .. } => (key, scope),
+        Change::Copy { key, to_scope, .. } => (key, to_scope),
     };
     let current = match backend.get(collection, key, scope).await {
         Ok(var) => Some(var.meta.version),
@@ -60,6 +115,7 @@ async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> 
         (Change::Delete { key, scope, .. }, Some(_)) => {
             backend.delete(collection, key, scope).await
         }
+        (Change::Copy { .. }, _) => unreachable!("copies are resolved by apply_one"),
     };
     match written {
         Ok(()) => ChangeResult::Applied,
@@ -358,6 +414,111 @@ mod tests {
         assert!(matches!(
             apply(&backend, "1", &[change]).await[0],
             ChangeResult::Conflict { .. }
+        ));
+    }
+
+    fn copy(key: &str, base_version: Option<String>) -> Change {
+        Change::Copy {
+            key: key.into(),
+            from_scope: "develop".into(),
+            to_scope: "main".into(),
+            base_version,
+        }
+    }
+
+    fn in_main(key: &str, value: &str) -> Variable {
+        Variable::new(
+            key,
+            "main",
+            VariableKind::Env,
+            Flags::default(),
+            Some(value.into()),
+        )
+    }
+
+    #[tokio::test]
+    async fn copy_creates_absent_target_from_source() {
+        let source = Variable::new(
+            "A",
+            "develop",
+            VariableKind::File,
+            Flags {
+                protected: true,
+                ..Flags::default()
+            },
+            Some("x".into()),
+        );
+        let backend = Memory::with(vec![source]);
+        assert_eq!(
+            apply(&backend, "1", &[copy("A", None)]).await,
+            [ChangeResult::Applied]
+        );
+        let copied = backend.get("1", "A", "main").await.unwrap();
+        assert_eq!(copied.value.as_deref(), Some("x"));
+        assert_eq!(copied.meta.kind, VariableKind::File);
+        assert!(copied.meta.flags.protected);
+    }
+
+    #[tokio::test]
+    async fn copy_without_base_conflicts_when_target_exists() {
+        let backend = Memory::with(vec![var("A", Some("x")), in_main("A", "old")]);
+        assert!(matches!(
+            apply(&backend, "1", &[copy("A", None)]).await[0],
+            ChangeResult::Conflict { .. }
+        ));
+        assert_eq!(backend.value("A", "main"), Some(Some("old".into())));
+    }
+
+    #[tokio::test]
+    async fn copy_overwrites_target_at_base() {
+        let target = in_main("A", "old");
+        let base = target.meta.version.clone();
+        let backend = Memory::with(vec![var("A", Some("x")), target]);
+        assert_eq!(
+            apply(&backend, "1", &[copy("A", Some(base))]).await,
+            [ChangeResult::Applied]
+        );
+        assert_eq!(backend.value("A", "main"), Some(Some("x".into())));
+    }
+
+    #[tokio::test]
+    async fn copy_conflicts_on_stale_base() {
+        let stale = in_main("A", "older").meta.version;
+        let backend = Memory::with(vec![var("A", Some("x")), in_main("A", "old")]);
+        assert!(matches!(
+            apply(&backend, "1", &[copy("A", Some(stale))]).await[0],
+            ChangeResult::Conflict { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn copy_of_hidden_source_is_invalid() {
+        let hidden = Variable::new(
+            "S",
+            "develop",
+            VariableKind::Env,
+            Flags {
+                hidden: true,
+                ..Flags::default()
+            },
+            None,
+        );
+        let backend = Memory::with(vec![hidden]);
+        assert!(matches!(
+            apply(&backend, "1", &[copy("S", None)]).await[0],
+            ChangeResult::Invalid { .. }
+        ));
+        assert_eq!(*backend.writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn copy_of_missing_source_fails() {
+        let backend = Memory::default();
+        assert!(matches!(
+            apply(&backend, "1", &[copy("A", None)]).await[0],
+            ChangeResult::Failed {
+                error: Error::NotFound(_)
+            }
         ));
     }
 }
