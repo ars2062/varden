@@ -14,6 +14,7 @@ import { useState } from 'react';
 import type { Change, VariableMeta } from '@/api';
 import { changeTarget } from '@/hooks';
 
+import { draftColors } from '../draft-badge';
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
 
@@ -22,8 +23,6 @@ export type ChangeDiffProps = {
   current?: VariableMeta;
   onDiscard: () => void;
 };
-
-const typeColors = { create: 'teal', update: 'yellow', delete: 'red' } as const;
 
 const NewValue = (props: { value: string | null }) => {
   const { value } = props;
@@ -51,7 +50,7 @@ export const ChangeDiff = (props: ChangeDiffProps) => {
   return (
     <Paper withBorder p="sm">
       <Group wrap="nowrap" align="flex-start">
-        <Badge color={typeColors[change.type]} variant="light" w={72}>
+        <Badge color={draftColors[change.type]} variant="light" w={72}>
           {change.type}
         </Badge>
         <Group gap={6} w={260} wrap="nowrap">
@@ -62,7 +61,12 @@ export const ChangeDiff = (props: ChangeDiffProps) => {
         </Group>
         <Group gap="xs" flex={1}>
           {current && <RevealValue meta={current} />}
-          {change.type !== 'delete' && (
+          {change.type === 'copy' && (
+            <Text size="sm" c="dimmed">
+              value copied from <Code>{change.fromScope}</Code> when applied
+            </Text>
+          )}
+          {(change.type === 'create' || change.type === 'update') && (
             <>
               {current && <IconArrowRight size={16} />}
               <FlagBadges

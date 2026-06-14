@@ -32,7 +32,7 @@ export const initialForm = (
   target: { key: string; scope: string },
   original: string | null,
 ): EditorForm => {
-  if (draft && draft.type !== 'delete') {
+  if (draft && (draft.type === 'create' || draft.type === 'update')) {
     const { key, scope, kind, flags } = draft.var.meta;
     return {
       key,

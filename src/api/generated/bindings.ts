@@ -17,7 +17,12 @@ export const commands = {
 
 /* Types */
 /**  A drafted edit. `base_version` is the [`super::VariableMeta::version`] the edit was made against. */
-export type Change = { type: "create"; var: Variable } | { type: "update"; var: Variable; baseVersion: string } | { type: "delete"; key: string; scope: string; baseVersion: string };
+export type Change = { type: "create"; var: Variable } | { type: "update"; var: Variable; baseVersion: string } | { type: "delete"; key: string; scope: string; baseVersion: string } | 
+/**
+ *  Copies `key` from one scope to another; the core reads the source value at apply time.
+ *  `base_version` is `None` when the target must not exist yet.
+ */
+{ type: "copy"; key: string; fromScope: string; toScope: string; baseVersion: string | null };
 
 export type ChangeResult = { type: "applied" } | 
 /**  The server state no longer matches the change's base; `None` when the variable is gone. */

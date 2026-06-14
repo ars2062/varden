@@ -3,6 +3,7 @@ import { Badge, Text, UnstyledButton } from '@mantine/core';
 import type { Change } from '@/api';
 import type { MatrixCell as Cell } from '@/utils';
 
+import { draftColors, draftLabels } from '../draft-badge';
 import styles from './scope-matrix.module.scss';
 
 export type MatrixCellProps = {
@@ -10,17 +11,6 @@ export type MatrixCellProps = {
   draft?: Change;
   onClick: () => void;
 };
-
-const draftLabels = {
-  create: 'new',
-  update: 'edited',
-  delete: 'deleting',
-} as const;
-const draftColors = {
-  create: 'teal',
-  update: 'yellow',
-  delete: 'red',
-} as const;
 
 export const MatrixCell = (props: MatrixCellProps) => {
   const { cell, draft, onClick } = props;

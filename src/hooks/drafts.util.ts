@@ -1,10 +1,16 @@
 import type { Change, ChangeResult } from '@/api';
 
 /** The `(key, scope)` a change applies to. */
-export const changeTarget = (change: Change) =>
-  change.type === 'delete'
-    ? { key: change.key, scope: change.scope }
-    : { key: change.var.meta.key, scope: change.var.meta.scope };
+export const changeTarget = (change: Change) => {
+  switch (change.type) {
+    case 'delete':
+      return { key: change.key, scope: change.scope };
+    case 'copy':
+      return { key: change.key, scope: change.toScope };
+    default:
+      return { key: change.var.meta.key, scope: change.var.meta.scope };
+  }
+};
 
 const isTarget = (change: Change, key: string, scope: string) => {
   const target = changeTarget(change);
@@ -13,10 +19,14 @@ const isTarget = (change: Change, key: string, scope: string) => {
 
 /** Merges `next` into an earlier draft for the same target, keeping what was loaded from the server. */
 const merge = (previous: Change, next: Change): Change | null => {
-  if (previous.type === 'create') {
+  const base = previous.type === 'create' ? null : previous.baseVersion;
+  if (next.type === 'copy') return { ...next, baseVersion: base };
+  if (base === null) {
     return next.type === 'delete' ? null : { type: 'create', var: next.var };
   }
-  return { ...next, baseVersion: previous.baseVersion } as Change;
+  return next.type === 'delete'
+    ? { ...next, baseVersion: base }
+    : { type: 'update', var: next.var, baseVersion: base };
 };
 
 /**
@@ -72,6 +82,8 @@ export const rebaseDraft = (
 ): Change[] =>
   drafts.flatMap((draft): Change[] => {
     if (!isTarget(draft, key, scope)) return [draft];
+    if (draft.type === 'copy')
+      return [{ ...draft, baseVersion: currentVersion }];
     if (draft.type === 'delete') {
       return currentVersion === null
         ? []

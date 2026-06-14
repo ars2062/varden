@@ -153,3 +153,56 @@ describe('rebaseDraft', () => {
     expect(rebaseDraft([del], 'A', '*', null)).toEqual([]);
   });
 });
+
+describe('copy drafts', () => {
+  const copy = (baseVersion: string | null): Change => ({
+    type: 'copy',
+    key: 'A',
+    fromScope: 'develop',
+    toScope: 'main',
+    baseVersion,
+  });
+
+  it('targets the destination scope', () => {
+    expect(changeTarget(copy(null))).toEqual({ key: 'A', scope: 'main' });
+  });
+
+  it('turns into a create when edited and the target did not exist', () => {
+    const drafts = upsertDraft(
+      [copy(null)],
+      update('A', 'main', 'y', 'ignored'),
+    );
+    expect(drafts).toEqual([
+      { type: 'create', var: variable('A', 'main', 'y') },
+    ]);
+  });
+
+  it('turns into an update on the original base when edited', () => {
+    const drafts = upsertDraft(
+      [copy('h0')],
+      update('A', 'main', 'y', 'ignored'),
+    );
+    expect(drafts[0]).toMatchObject({ type: 'update', baseVersion: 'h0' });
+  });
+
+  it('is dropped when deleted before it existed', () => {
+    const del: Change = {
+      type: 'delete',
+      key: 'A',
+      scope: 'main',
+      baseVersion: 'x',
+    };
+    expect(upsertDraft([copy(null)], del)).toEqual([]);
+  });
+
+  it('rebases onto the current target version', () => {
+    expect(rebaseDraft([copy(null)], 'A', 'main', 'h1')[0]).toMatchObject({
+      type: 'copy',
+      baseVersion: 'h1',
+    });
+    expect(rebaseDraft([copy('h0')], 'A', 'main', null)[0]).toMatchObject({
+      type: 'copy',
+      baseVersion: null,
+    });
+  });
+});
