@@ -5,7 +5,6 @@ import {
   SegmentedControl,
   Stack,
   Switch,
-  Textarea,
   TextInput,
 } from '@mantine/core';
 import { IconTrash } from '@tabler/icons-react';
@@ -19,6 +18,7 @@ import {
 } from '@/api';
 import { monoInput } from '@/theme';
 
+import { ValueField } from './value-field.component';
 import {
   type EditorForm,
   initialForm,
@@ -131,22 +131,11 @@ export const VariableEditor = (props: VariableEditorProps) => {
           { value: 'File', label: 'File' },
         ]}
       />
-      <Textarea
-        label="Value"
-        description={
-          isHidden && !isNew
-            ? 'Hidden on GitLab. Type a new value to replace it, or leave empty to keep it.'
-            : undefined
-        }
-        placeholder={isHidden && !isNew ? '••••••••' : undefined}
-        autosize
-        minRows={form.kind === 'File' ? 8 : 2}
-        maxRows={20}
-        spellCheck={false}
-        styles={monoInput}
-        data-autofocus
+      <ValueField
         value={form.value}
-        onChange={(e) => set('value', e.currentTarget.value)}
+        isFile={form.kind === 'File'}
+        isHiddenExisting={isHidden && !isNew}
+        onChange={(value) => set('value', value)}
       />
       <Stack gap="xs">
         {flagOptions.map((flag) => (
