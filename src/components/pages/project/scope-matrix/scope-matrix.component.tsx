@@ -20,6 +20,7 @@ import { useDrafts } from '@/hooks';
 import { buildMatrix } from '@/utils';
 
 import type { EditorTarget } from '../editor-drawer';
+import { FileCompare } from '../file-compare';
 import { RowMenu } from '../row-menu';
 import { MatrixCell } from './matrix-cell.component';
 import styles from './scope-matrix.module.scss';
@@ -29,6 +30,9 @@ export type ScopeMatrixProps = {
   onEdit: (target: EditorTarget) => void;
 };
 
+const isComparableFile = (entries: VariableMeta[]) =>
+  entries.length > 1 && entries.every((m) => m.kind === 'File');
+
 export const ScopeMatrix = (props: ScopeMatrixProps) => {
   const { variables, onEdit } = props;
   const drafts = useDrafts();
@@ -36,6 +40,7 @@ export const ScopeMatrix = (props: ScopeMatrixProps) => {
   const [newScope, setNewScope] = useState('');
   const [isAddingScope, setIsAddingScope] = useState(false);
   const [search, setSearch] = useState('');
+  const [comparing, setComparing] = useState<VariableMeta[] | null>(null);
   const matrix = buildMatrix(variables, extraScopes);
   const keys = matrix.keys.filter((key) =>
     key.toLowerCase().includes(search.trim().toLowerCase()),
@@ -142,7 +147,15 @@ export const ScopeMatrix = (props: ScopeMatrixProps) => {
                 ))}
                 <Table.Td p={4}>
                   {setEntries(key).length > 0 && (
-                    <RowMenu entries={setEntries(key)} onEdit={onEdit} />
+                    <RowMenu
+                      entries={setEntries(key)}
+                      onEdit={onEdit}
+                      onCompare={
+                        isComparableFile(setEntries(key))
+                          ? () => setComparing(setEntries(key))
+                          : undefined
+                      }
+                    />
                   )}
                 </Table.Td>
               </Table.Tr>
@@ -167,6 +180,7 @@ export const ScopeMatrix = (props: ScopeMatrixProps) => {
           ↳ inherited from another scope · — not set
         </Text>
       </Group>
+      <FileCompare entries={comparing} onClose={() => setComparing(null)} />
     </>
   );
 };

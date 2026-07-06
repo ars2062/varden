@@ -1,6 +1,7 @@
 import { ActionIcon, Menu } from '@mantine/core';
 import {
   IconArrowBackUp,
+  IconColumns,
   IconDots,
   IconPencil,
   IconTrash,
@@ -15,11 +16,13 @@ export type RowMenuProps = {
   /** Variables the menu acts on; one entry per scope it offers. */
   entries: VariableMeta[];
   onEdit: (target: EditorTarget) => void;
+  /** Shown as "Compare across scopes" when given. */
+  onCompare?: () => void;
 };
 
 /** ⋯ menu offering edit and delete (or undo delete) for each given scope. */
 export const RowMenu = (props: RowMenuProps) => {
-  const { entries, onEdit } = props;
+  const { entries, onEdit, onCompare } = props;
   const drafts = useDrafts();
   const isMulti = entries.length > 1;
 
@@ -31,6 +34,17 @@ export const RowMenu = (props: RowMenuProps) => {
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
+        {onCompare && (
+          <>
+            <Menu.Item
+              leftSection={<IconColumns size={16} />}
+              onClick={onCompare}
+            >
+              Compare across scopes
+            </Menu.Item>
+            <Menu.Divider />
+          </>
+        )}
         {entries.map((meta) => {
           const suffix = isMulti ? ` in ${meta.scope}` : '';
           const isDeleted =

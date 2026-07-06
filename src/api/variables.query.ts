@@ -62,5 +62,9 @@ export const useApply = (
 export const useIsApplying = (route: ProjectRoute) =>
   useIsMutating({ mutationKey: variableKeys.apply(route) }) > 0;
 
+/** Fetches one value outside the query cache, for screens that compare several at once. */
+export const revealValue = (route: ProjectRoute, key: string, scope: string) =>
+  commands.revealVariable(route.connectionId, route.projectId, key, scope);
+
 export const validateVariable = (variable: Variable) =>
   commands.validateVariable(variable);
