@@ -20,6 +20,7 @@ import {
   EditorDrawer,
   type EditorTarget,
   ReviewView,
+  ScopeCompare,
   ScopeMatrix,
   ScopeView,
   VariableList,
@@ -31,12 +32,13 @@ import {
   useRecentProjects,
 } from '@/hooks';
 
-type View = 'matrix' | 'list' | 'scope' | 'review';
+type View = 'matrix' | 'list' | 'scope' | 'compare' | 'review';
 
 const views = [
   { value: 'matrix', label: 'Matrix' },
   { value: 'list', label: 'List' },
   { value: 'scope', label: 'By scope' },
+  { value: 'compare', label: 'Compare' },
 ];
 
 const VariableSearch = (props: {
@@ -94,6 +96,7 @@ const ProjectView = () => {
       {view === 'list' && (
         <VariableList variables={variables.data} onEdit={setTarget} />
       )}
+      {view === 'compare' && <ScopeCompare variables={variables.data} />}
       {view === 'scope' && (
         <ScopeView variables={variables.data} onEdit={setTarget} />
       )}
