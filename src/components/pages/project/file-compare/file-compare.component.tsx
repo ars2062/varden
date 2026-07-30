@@ -25,6 +25,8 @@ export type FileCompareProps = {
 
 type Loaded = { values: Record<string, string | null> } | { error: unknown };
 
+const groupColors = ['blue', 'orange', 'grape', 'cyan', 'pink'];
+
 const Cell = (props: { cell?: DotenvCell; isUniform: boolean }) => {
   const { cell, isUniform } = props;
   if (!cell) return null;
@@ -39,12 +41,16 @@ const Cell = (props: { cell?: DotenvCell; isUniform: boolean }) => {
       <Popover.Target>
         <UnstyledButton w="100%">
           <Badge
-            color={isUniform ? 'teal' : 'yellow'}
+            color={
+              isUniform ? 'teal' : groupColors[cell.group % groupColors.length]
+            }
             variant="light"
             fullWidth
             style={{ cursor: 'pointer' }}
           >
-            {isUniform ? 'same' : 'differs'}
+            {isUniform
+              ? 'same'
+              : `value ${String.fromCharCode(65 + cell.group)}`}
           </Badge>
         </UnstyledButton>
       </Popover.Target>
@@ -104,7 +110,7 @@ const Comparison = (props: { entries: VariableMeta[] }) => {
     <>
       <Text size="sm" c="dimmed" mb="sm">
         {comparison.entries.length} entries, {differing} differ between scopes.
-        Click a cell to see its value.
+        Cells with the same letter hold the same value; click one to see it.
       </Text>
       {comparison.hidden.length + comparison.unparsed.length > 0 && (
         <Alert variant="light" color="gray" mb="sm" py="xs">

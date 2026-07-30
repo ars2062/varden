@@ -1,7 +1,8 @@
 import { parseDotenv } from './dotenv.util';
 
+/** `group` numbers distinct values in scope order: cells with the same value share a group. */
 export type DotenvCell =
-  { state: 'present'; value: string } | { state: 'missing' };
+  { state: 'present'; value: string; group: number } | { state: 'missing' };
 
 export type DotenvRow = {
   key: string;
@@ -44,12 +45,15 @@ export const compareDotenvScopes = (
   ].sort();
   const entries = keys.map((key) => {
     const cells: Record<string, DotenvCell> = {};
+    const groups: string[] = [];
     for (const scope of readable) {
       const value = parsed[scope].get(key);
-      cells[scope] =
-        value === undefined
-          ? { state: 'missing' }
-          : { state: 'present', value };
+      if (value === undefined) {
+        cells[scope] = { state: 'missing' };
+        continue;
+      }
+      if (!groups.includes(value)) groups.push(value);
+      cells[scope] = { state: 'present', value, group: groups.indexOf(value) };
     }
     const values = Object.values(cells);
     const isUniform = values.every(
