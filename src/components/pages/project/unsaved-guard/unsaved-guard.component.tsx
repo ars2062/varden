@@ -1,0 +1,75 @@
+import { Button, Group, Modal, Text } from '@mantine/core';
+import { isTauri } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useEffect, useRef, useState } from 'react';
+import { useBlocker } from 'react-router';
+
+import { useDrafts, useProjectRoute } from '@/hooks';
+
+/**
+ * Asks before discarding drafts: when navigating away from the project and when closing the
+ * window. Staying inside the project (switching views) is never blocked.
+ */
+export const UnsavedGuard = () => {
+  const { changes } = useDrafts();
+  const route = useProjectRoute();
+  const prefix = `/c/${route.connectionId}/p/${route.projectId}/`;
+  const hasDrafts = changes.length > 0;
+  const blocker = useBlocker(
+    ({ nextLocation }) =>
+      hasDrafts && !nextLocation.pathname.startsWith(prefix),
+  );
+  const [isClosing, setIsClosing] = useState(false);
+  const hasDraftsRef = useRef(hasDrafts);
+
+  useEffect(() => {
+    hasDraftsRef.current = hasDrafts;
+  }, [hasDrafts]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = getCurrentWindow().onCloseRequested((event) => {
+      if (!hasDraftsRef.current) return;
+      event.preventDefault();
+      setIsClosing(true);
+    });
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  const isOpen = blocker.state === 'blocked' || isClosing;
+
+  const stay = () => {
+    if (blocker.state === 'blocked') blocker.reset();
+    setIsClosing(false);
+  };
+
+  const discard = () => {
+    if (isClosing) getCurrentWindow().destroy();
+    else if (blocker.state === 'blocked') blocker.proceed();
+  };
+
+  return (
+    <Modal
+      opened={isOpen}
+      onClose={stay}
+      title="Discard unsaved changes?"
+      centered
+    >
+      <Text size="sm" mb="lg">
+        You have {changes.length} change{changes.length === 1 ? '' : 's'} that
+        haven't been applied to GitLab.{' '}
+        {isClosing ? 'Closing Varden' : 'Leaving this project'} discards them.
+      </Text>
+      <Group justify="flex-end">
+        <Button variant="default" onClick={stay}>
+          Keep editing
+        </Button>
+        <Button color="red" onClick={discard}>
+          Discard and {isClosing ? 'quit' : 'leave'}
+        </Button>
+      </Group>
+    </Modal>
+  );
+};

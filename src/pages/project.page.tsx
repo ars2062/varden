@@ -23,6 +23,7 @@ import {
   ScopeCompare,
   ScopeMatrix,
   ScopeView,
+  UnsavedGuard,
   VariableList,
 } from '@/components/pages/project';
 import {
@@ -172,6 +173,7 @@ export default function ProjectPage() {
       <Stack gap="lg">
         <ProjectHeader />
         <ProjectView />
+        <UnsavedGuard />
       </Stack>
     </DraftsProvider>
   );
