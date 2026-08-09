@@ -5,6 +5,8 @@ export type ScopeDiff = {
   onlyInB: VariableMeta[];
   different: [VariableMeta, VariableMeta][];
   same: VariableMeta[];
+  /** Hidden in both scopes: GitLab returns no value, so they can't be compared. */
+  hidden: VariableMeta[];
 };
 
 /**
@@ -21,14 +23,21 @@ export const compareScopes = (
   const left = inScope(a);
   const right = inScope(b);
   const keys = [...new Set([...left.keys(), ...right.keys()])].sort();
-  const diff: ScopeDiff = { onlyInA: [], onlyInB: [], different: [], same: [] };
+  const diff: ScopeDiff = {
+    onlyInA: [],
+    onlyInB: [],
+    different: [],
+    same: [],
+    hidden: [],
+  };
   for (const key of keys) {
     const x = left.get(key);
     const y = right.get(key);
     if (x && !y) diff.onlyInA.push(x);
     else if (y && !x) diff.onlyInB.push(y);
     else if (x && y) {
-      if (x.version === y.version) diff.same.push(x);
+      if (x.flags.hidden && y.flags.hidden) diff.hidden.push(x);
+      else if (x.version === y.version) diff.same.push(x);
       else diff.different.push([x, y]);
     }
   }

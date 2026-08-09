@@ -1,7 +1,14 @@
 export type DotenvEntry = { id: string; key: string; value: string };
 
 export type DotenvLine =
-  | { kind: 'entry'; id: string; key: string; value: string; raw: string }
+  | {
+      kind: 'entry';
+      id: string;
+      key: string;
+      value: string;
+      raw: string;
+      prefix: string;
+    }
   | { kind: 'other'; raw: string };
 
 export type ParsedDotenv = {
@@ -10,7 +17,7 @@ export type ParsedDotenv = {
   duplicates: string[];
 };
 
-const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/;
+const ASSIGNMENT = /^\s*(export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/;
 const DOUBLE_QUOTED = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
 const SINGLE_QUOTED = /^'([^']*)'\s*(?:#.*)?$/;
 const BARE_SAFE = /^[A-Za-z0-9_./:@%+,-]*$/;
@@ -48,21 +55,36 @@ export const parseDotenv = (text: string): ParsedDotenv | null => {
       continue;
     }
     const match = ASSIGNMENT.exec(raw);
-    const value = match && parseValue(match[2]);
+    const value = match && parseValue(match[3]);
     if (!match || value === null) return null;
-    const entry = { id: `l${index}`, key: match[1], value };
+    const entry = { id: `l${index}`, key: match[2], value };
     if (seen.has(entry.key)) duplicates.add(entry.key);
     seen.add(entry.key);
-    lines.push({ kind: 'entry', raw, ...entry });
+    lines.push({
+      kind: 'entry',
+      raw,
+      prefix: match[1] ? 'export ' : '',
+      ...entry,
+    });
     entries.push(entry);
   }
   return { lines, entries, duplicates: [...duplicates] };
 };
 
-const formatEntry = (entry: DotenvEntry) =>
-  BARE_SAFE.test(entry.value)
-    ? `${entry.key}=${entry.value}`
-    : `${entry.key}="${entry.value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
+/**
+ * Formats an edited entry: bare when safe, single-quoted (literal, no `$` expansion) when
+ * possible, double-quoted with escapes otherwise.
+ */
+const formatEntry = (entry: DotenvEntry, prefix = '') => {
+  const { key, value } = entry;
+  if (BARE_SAFE.test(value)) return `${prefix}${key}=${value}`;
+  if (!/['\n\r]/.test(value)) return `${prefix}${key}='${value}'`;
+  const escaped = value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n');
+  return `${prefix}${key}="${escaped}"`;
+};
 
 /**
  * Writes entries back over the original lines: untouched entries, comments and blanks keep
@@ -72,7 +94,9 @@ export const serializeDotenv = (
   lines: DotenvLine[],
   entries: DotenvEntry[],
 ) => {
-  const byId = new Map(entries.map((e) => [e.id, e]));
+  const byId = new Map(
+    entries.filter((e) => e.key.trim() !== '').map((e) => [e.id, e]),
+  );
   const out: string[] = [];
   for (const line of lines) {
     if (line.kind === 'other') {
@@ -81,18 +105,21 @@ export const serializeDotenv = (
     }
     const entry = byId.get(line.id);
     if (!entry) continue;
-    out.push(
-      entry.key === line.key && entry.value === line.value
-        ? line.raw
-        : formatEntry(entry),
-    );
+    const isUntouched = entry.key === line.key && entry.value === line.value;
+    out.push(isUntouched ? line.raw : formatEntry(entry, line.prefix));
   }
   const known = new Set(
     lines.flatMap((l) => (l.kind === 'entry' ? [l.id] : [])),
   );
-  const added = entries.filter((e) => !known.has(e.id)).map(formatEntry);
-  const hasTrailingNewline = out.length > 1 && out[out.length - 1] === '';
+  const added = [...byId.values()]
+    .filter((e) => !known.has(e.id))
+    .map((e) => formatEntry(e));
+  const hasTrailingNewline =
+    lines.length > 1 && lines[lines.length - 1].raw === '';
   if (hasTrailingNewline) out.splice(out.length - 1, 0, ...added);
-  else out.push(...added);
+  else {
+    if (out.length === 1 && out[0] === '') out.pop();
+    out.push(...added);
+  }
   return out.join('\n');
 };

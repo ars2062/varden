@@ -2,7 +2,7 @@ import { Alert, Input, Tabs, Textarea } from '@mantine/core';
 import { useState } from 'react';
 
 import { monoInput } from '@/theme';
-import { parseDotenv } from '@/utils';
+import { type ParsedDotenv, parseDotenv } from '@/utils';
 
 import { DotenvEditor } from '../dotenv-editor';
 
@@ -40,16 +40,17 @@ const RawValue = (props: ValueFieldProps & { label?: string }) => {
 export const ValueField = (props: ValueFieldProps) => {
   const { value, isFile, isHiddenExisting, onChange } = props;
   const canUseEntries = isFile && !isHiddenExisting;
-  const [tab, setTab] = useState(() =>
-    canUseEntries && parseDotenv(value)?.entries.length ? 'entries' : 'raw',
+  const [snapshot, setSnapshot] = useState<ParsedDotenv | null>(() =>
+    canUseEntries ? parseDotenv(value) : null,
   );
-  const [seed, setSeed] = useState(0);
+  const [tab, setTab] = useState(() =>
+    snapshot?.entries.length ? 'entries' : 'raw',
+  );
 
   if (!canUseEntries) return <RawValue {...props} label="Value" />;
 
-  const parsed = tab === 'entries' ? parseDotenv(value) : null;
   const switchTab = (next: string | null) => {
-    if (next === 'entries') setSeed((s) => s + 1);
+    if (next === 'entries') setSnapshot(parseDotenv(value));
     setTab(next ?? 'raw');
   };
 
@@ -61,13 +62,14 @@ export const ValueField = (props: ValueFieldProps) => {
           <Tabs.Tab value="raw">Raw</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="entries" pt="sm">
-          {parsed ? (
-            <DotenvEditor key={seed} parsed={parsed} onChange={onChange} />
-          ) : (
-            <Alert color="yellow" variant="light">
-              This value isn't in KEY=value form. Edit it in Raw.
-            </Alert>
-          )}
+          {tab === 'entries' &&
+            (snapshot ? (
+              <DotenvEditor parsed={snapshot} onChange={onChange} />
+            ) : (
+              <Alert color="yellow" variant="light">
+                This value isn't in KEY=value form. Edit it in Raw.
+              </Alert>
+            ))}
         </Tabs.Panel>
         <Tabs.Panel value="raw" pt="sm">
           <RawValue {...props} />

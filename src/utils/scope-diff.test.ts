@@ -31,3 +31,19 @@ describe('compareScopes', () => {
     expect(diff.same.map((m) => m.key)).toEqual(['SAME']);
   });
 });
+
+describe('compareScopes with hidden variables', () => {
+  it('never reports two hidden values as identical', () => {
+    const hidden = (scope: string): VariableMeta => ({
+      ...meta('SECRET', scope, 'same-flags-version'),
+      flags: { protected: false, masked: true, hidden: true, raw: false },
+    });
+    const diff = compareScopes(
+      [hidden('develop'), hidden('main')],
+      'develop',
+      'main',
+    );
+    expect(diff.same).toEqual([]);
+    expect(diff.hidden.map((m) => m.key)).toEqual(['SECRET']);
+  });
+});

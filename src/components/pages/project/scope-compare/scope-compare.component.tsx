@@ -94,6 +94,12 @@ export const ScopeCompare = (props: ScopeCompareProps) => {
           rows: diff.different.map(([left, right]) => ({ left, right })),
         },
         {
+          title:
+            'Hidden in both scopes: GitLab never returns these values, so they are not compared',
+          color: 'dark',
+          rows: diff.hidden.map((left) => ({ left })),
+        },
+        {
           title: `Only in ${b}`,
           color: 'grape',
           rows: diff.onlyInB.map((right) => ({ right })),
@@ -137,6 +143,11 @@ export const ScopeCompare = (props: ScopeCompareProps) => {
             <Badge variant="light" color="gray">
               {diff.same.length} identical
             </Badge>
+            {diff.hidden.length > 0 && (
+              <Badge variant="light" color="dark">
+                {diff.hidden.length} hidden in both (not compared)
+              </Badge>
+            )}
           </Group>
           <Paper withBorder p="md">
             <Group justify="space-between">
