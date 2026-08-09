@@ -21,6 +21,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             handlers::reveal_variable,
             handlers::validate_variable,
             handlers::apply_changes,
+            handlers::set_unsaved,
+            handlers::quit,
         ])
         .typ::<Error>()
         .disable_serde_phases()

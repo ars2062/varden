@@ -1,9 +1,10 @@
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use super::AppState;
 use crate::backend::gitlab::ProjectRef;
 use crate::connections::Connection;
 use crate::error::Error;
+use crate::exit_guard::ExitGuard;
 use crate::model::{Change, ChangeResult, Issue, Variable, VariableMeta, validate};
 
 #[tauri::command]
@@ -81,4 +82,18 @@ pub async fn apply_changes(
     state
         .apply_changes(&connection_id, project_id, &changes)
         .await
+}
+
+/// Tells the core whether quitting now would discard drafts.
+#[tauri::command]
+#[specta::specta]
+pub fn set_unsaved(guard: State<'_, ExitGuard>, unsaved: bool) {
+    guard.set(unsaved);
+}
+
+/// Quits the app after the user confirmed discarding drafts.
+#[tauri::command]
+#[specta::specta]
+pub fn quit(app: AppHandle) {
+    app.exit(0);
 }

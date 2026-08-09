@@ -3,13 +3,15 @@ pub mod backend;
 pub mod commands;
 pub mod connections;
 pub mod error;
+pub mod exit_guard;
 pub mod model;
 pub mod secrets;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager, RunEvent};
 
 use crate::commands::AppState;
 use crate::connections::ConnectionStore;
+use crate::exit_guard::ExitGuard;
 use crate::secrets::Keyring;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -20,6 +22,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .invoke_handler(builder.invoke_handler())
+        .manage(ExitGuard::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(AppState {
@@ -28,6 +31,14 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let RunEvent::ExitRequested { api, code, .. } = event
+                && app.state::<ExitGuard>().should_hold(code)
+            {
+                api.prevent_exit();
+                let _ = app.emit("quit-requested", ());
+            }
+        });
 }
