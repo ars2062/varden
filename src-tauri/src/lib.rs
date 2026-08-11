@@ -1,3 +1,4 @@
+pub mod app_menu;
 pub mod apply;
 pub mod backend;
 pub mod commands;
@@ -24,6 +25,11 @@ pub fn run() {
         .invoke_handler(builder.invoke_handler())
         .manage(ExitGuard::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                app.set_menu(app_menu::build(app)?)?;
+                app.on_menu_event(app_menu::on_event);
+            }
             let dir = app.path().app_data_dir()?;
             app.manage(AppState {
                 connections: ConnectionStore::new(dir),
