@@ -13,6 +13,10 @@ export const commands = {
 	revealVariable: (connectionId: string, projectId: number, key: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reveal_variable", { connectionId, projectId, key, scope }, options),
 	validateVariable: (variable: Variable, options?: InvokeOptions) => __TAURI_INVOKE<Issue[]>("validate_variable", { variable }, options),
 	applyChanges: (connectionId: string, projectId: number, changes: Change[], options?: InvokeOptions) => __TAURI_INVOKE<ChangeResult[]>("apply_changes", { connectionId, projectId, changes }, options),
+	/**  Tells the core whether quitting now would discard drafts. */
+	setUnsaved: (unsaved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved", { unsaved }, options),
+	/**  Quits the app after the user confirmed discarding drafts. */
+	quit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("quit", undefined, options),
 };
 
 /* Types */

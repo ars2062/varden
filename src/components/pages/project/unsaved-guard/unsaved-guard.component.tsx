@@ -1,14 +1,16 @@
 import { Button, Group, Modal, Text } from '@mantine/core';
 import { isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker } from 'react-router';
 
+import { quitApp, setUnsaved } from '@/api';
 import { useDrafts, useProjectRoute } from '@/hooks';
 
 /**
- * Asks before discarding drafts: when navigating away from the project and when closing the
- * window. Staying inside the project (switching views) is never blocked.
+ * Asks before discarding drafts: when navigating away from the project, closing the window, or
+ * quitting (Cmd+Q, via the core's exit guard). Switching views inside the project is never blocked.
  */
 export const UnsavedGuard = () => {
   const { changes } = useDrafts();
@@ -24,7 +26,17 @@ export const UnsavedGuard = () => {
 
   useEffect(() => {
     hasDraftsRef.current = hasDrafts;
+    if (isTauri()) setUnsaved(hasDrafts);
   }, [hasDrafts]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = listen('quit-requested', () => setIsClosing(true));
+    return () => {
+      setUnsaved(false);
+      unlisten.then((stop) => stop());
+    };
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -46,7 +58,7 @@ export const UnsavedGuard = () => {
   };
 
   const discard = () => {
-    if (isClosing) getCurrentWindow().destroy();
+    if (isClosing) quitApp();
     else if (blocker.state === 'blocked') blocker.proceed();
   };
 
