@@ -7,6 +7,7 @@ pub mod error;
 pub mod exit_guard;
 pub mod model;
 pub mod secrets;
+pub mod snapshots;
 
 use tauri::{Emitter, Manager, RunEvent};
 

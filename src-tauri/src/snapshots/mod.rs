@@ -1,0 +1,437 @@
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::error::Error;
+use crate::model::{Flags, VariableKind};
+
+/// Snapshots kept per project; older files are deleted after each save.
+pub const RETENTION: usize = 50;
+
+const EXTENSION: &str = "vsnap";
+const NONCE_LEN: usize = 24;
+
+/// The server state of every target an apply was about to write, taken just before it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub id: String,
+    pub taken_at_ms: u64,
+    pub entries: Vec<SnapshotEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotEntry {
+    pub key: String,
+    pub scope: String,
+    pub state: EntryState,
+}
+
+/// What `(key, scope)` looked like on the server. `Hidden` carries no value: GitLab never returns one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EntryState {
+    Present {
+        kind: VariableKind,
+        flags: Flags,
+        value: String,
+    },
+    Absent,
+    Hidden {
+        kind: VariableKind,
+        flags: Flags,
+    },
+}
+
+/// The variant of an [`EntryState`], without its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryStateTag {
+    Present,
+    Absent,
+    Hidden,
+}
+
+/// A snapshot entry safe to send to the UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotEntryMeta {
+    pub key: String,
+    pub scope: String,
+    pub state: EntryStateTag,
+}
+
+/// A snapshot without values, for listing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotSummary {
+    pub id: String,
+    pub taken_at_ms: u64,
+    pub entries: Vec<SnapshotEntryMeta>,
+}
+
+impl From<&Snapshot> for SnapshotSummary {
+    fn from(snapshot: &Snapshot) -> Self {
+        Self {
+            id: snapshot.id.clone(),
+            taken_at_ms: snapshot.taken_at_ms,
+            entries: snapshot
+                .entries
+                .iter()
+                .map(|e| SnapshotEntryMeta {
+                    key: e.key.clone(),
+                    scope: e.scope.clone(),
+                    state: match e.state {
+                        EntryState::Present { .. } => EntryStateTag::Present,
+                        EntryState::Absent => EntryStateTag::Absent,
+                        EntryState::Hidden { .. } => EntryStateTag::Hidden,
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Encrypted snapshot files under `<dir>/<connection id>/<project id>/<millis>-<random>.vsnap`.
+///
+/// Each file is a 24-byte nonce followed by the XChaCha20-Poly1305 ciphertext of the JSON
+/// [`Snapshot`], authenticated together with its connection and project.
+pub struct SnapshotStore {
+    dir: PathBuf,
+}
+
+impl SnapshotStore {
+    /// @param dir root of the snapshot tree; created on first save
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    /// Seals and writes a new snapshot, then deletes all but the newest [`RETENTION`].
+    pub fn save(
+        &self,
+        key: &[u8; 32],
+        connection_id: &str,
+        project_id: u32,
+        entries: Vec<SnapshotEntry>,
+    ) -> Result<Snapshot, Error> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(internal)?
+            .as_millis() as u64;
+        self.save_at(now, key, connection_id, project_id, entries)
+    }
+
+    fn save_at(
+        &self,
+        taken_at_ms: u64,
+        key: &[u8; 32],
+        connection_id: &str,
+        project_id: u32,
+        entries: Vec<SnapshotEntry>,
+    ) -> Result<Snapshot, Error> {
+        let dir = self.project_dir(connection_id, project_id)?;
+        fs::create_dir_all(&dir).map_err(internal)?;
+        let mut suffix = [0u8; 4];
+        getrandom::fill(&mut suffix).map_err(internal)?;
+        let snapshot = Snapshot {
+            id: format!("{taken_at_ms}-{}", hex::encode(suffix)),
+            taken_at_ms,
+            entries,
+        };
+        let json = serde_json::to_vec(&snapshot).map_err(internal)?;
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(internal)?;
+        let sealed = cipher(key)
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: &json,
+                    aad: aad(connection_id, project_id).as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Internal("snapshot encryption failed".into()))?;
+        let path = dir.join(format!("{}.{EXTENSION}", snapshot.id));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(internal)?;
+        io::Write::write_all(&mut file, &[&nonce[..], &sealed].concat())
+            .and_then(|()| file.sync_all())
+            .map_err(|e| {
+                let _ = fs::remove_file(&path);
+                internal(e)
+            })?;
+        for (_, stale) in self.files(&dir)?.into_iter().skip(RETENTION) {
+            let _ = fs::remove_file(stale);
+        }
+        Ok(snapshot)
+    }
+
+    /// Summaries of the project's snapshots, newest first. Files that can't be read or
+    /// decrypted are skipped.
+    pub fn list(
+        &self,
+        key: &[u8; 32],
+        connection_id: &str,
+        project_id: u32,
+    ) -> Result<Vec<SnapshotSummary>, Error> {
+        let dir = self.project_dir(connection_id, project_id)?;
+        Ok(self
+            .files(&dir)?
+            .into_iter()
+            .filter_map(|(id, _)| self.load(key, connection_id, project_id, &id).ok())
+            .map(|snapshot| SnapshotSummary::from(&snapshot))
+            .collect())
+    }
+
+    /// Reads and decrypts one snapshot.
+    ///
+    /// @throws NotFound when no such snapshot exists; Internal when it can't be decrypted
+    pub fn load(
+        &self,
+        key: &[u8; 32],
+        connection_id: &str,
+        project_id: u32,
+        id: &str,
+    ) -> Result<Snapshot, Error> {
+        if parse_id(id).is_none() {
+            return Err(Error::Validation("invalid snapshot id".into()));
+        }
+        let path = self
+            .project_dir(connection_id, project_id)?
+            .join(format!("{id}.{EXTENSION}"));
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Err(Error::NotFound(format!("snapshot {id}")));
+            }
+            Err(e) => return Err(internal(e)),
+        };
+        if bytes.len() < NONCE_LEN {
+            return Err(Error::Internal("snapshot file is truncated".into()));
+        }
+        let (nonce, sealed) = bytes.split_at(NONCE_LEN);
+        let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(internal)?;
+        let json = cipher(key)
+            .decrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: sealed,
+                    aad: aad(connection_id, project_id).as_bytes(),
+                },
+            )
+            .map_err(|_| Error::Internal("snapshot can't be decrypted".into()))?;
+        let snapshot: Snapshot = serde_json::from_slice(&json).map_err(internal)?;
+        if snapshot.id != id {
+            return Err(Error::Internal("snapshot id mismatch".into()));
+        }
+        Ok(snapshot)
+    }
+
+    fn project_dir(&self, connection_id: &str, project_id: u32) -> Result<PathBuf, Error> {
+        let is_safe = !connection_id.is_empty()
+            && connection_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if !is_safe {
+            return Err(Error::Validation("invalid connection id".into()));
+        }
+        Ok(self.dir.join(connection_id).join(project_id.to_string()))
+    }
+
+    /// Snapshot ids and paths in `dir`, newest first.
+    fn files(&self, dir: &PathBuf) -> Result<Vec<(String, PathBuf)>, Error> {
+        let read = match fs::read_dir(dir) {
+            Ok(read) => read,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(internal(e)),
+        };
+        let mut files: Vec<_> = read
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == EXTENSION))
+            .filter_map(|path| {
+                let id = path.file_stem()?.to_str()?.to_owned();
+                Some((parse_id(&id)?, id, path))
+            })
+            .collect();
+        files.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(files.into_iter().map(|(_, id, path)| (id, path)).collect())
+    }
+}
+
+/// Splits `<millis>-<8 hex>` into its parts; `None` for anything else.
+fn parse_id(id: &str) -> Option<(u64, String)> {
+    let (millis, suffix) = id.split_once('-')?;
+    let is_suffix = suffix.len() == 8 && suffix.chars().all(|c| c.is_ascii_hexdigit());
+    (is_suffix && millis.chars().all(|c| c.is_ascii_digit()))
+        .then(|| Some((millis.parse().ok()?, suffix.to_owned())))
+        .flatten()
+}
+
+fn cipher(key: &[u8; 32]) -> XChaCha20Poly1305 {
+    XChaCha20Poly1305::new(&(*key).into())
+}
+
+fn aad(connection_id: &str, project_id: u32) -> String {
+    format!("varden-snapshot\0{connection_id}\0{project_id}")
+}
+
+fn internal(e: impl std::fmt::Display) -> Error {
+    Error::Internal(e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [7; 32];
+    const DEMO: &str = "https://api.example.test";
+
+    fn entries() -> Vec<SnapshotEntry> {
+        vec![
+            SnapshotEntry {
+                key: "API_URL".into(),
+                scope: "*".into(),
+                state: EntryState::Present {
+                    kind: VariableKind::Env,
+                    flags: Flags::default(),
+                    value: DEMO.into(),
+                },
+            },
+            SnapshotEntry {
+                key: "NEW_FLAG".into(),
+                scope: "main".into(),
+                state: EntryState::Absent,
+            },
+        ]
+    }
+
+    fn store() -> (SnapshotStore, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (SnapshotStore::new(dir.path().into()), dir)
+    }
+
+    fn files(dir: &tempfile::TempDir) -> Vec<PathBuf> {
+        fs::read_dir(dir.path().join("demo").join("7"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect()
+    }
+
+    #[test]
+    fn roundtrips() {
+        let (store, _dir) = store();
+        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        assert_eq!(store.load(&KEY, "demo", 7, &saved.id).unwrap(), saved);
+        assert_eq!(saved.entries, entries());
+    }
+
+    #[test]
+    fn file_does_not_contain_values() {
+        let (store, dir) = store();
+        store.save(&KEY, "demo", 7, entries()).unwrap();
+        let bytes = fs::read(&files(&dir)[0]).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains(DEMO));
+        assert!(!text.contains("API_URL"));
+    }
+
+    #[test]
+    fn wrong_key_fails_to_load() {
+        let (store, _dir) = store();
+        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        assert!(store.load(&[8; 32], "demo", 7, &saved.id).is_err());
+    }
+
+    #[test]
+    fn file_moved_to_another_project_fails_to_load() {
+        let (store, dir) = store();
+        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        let other = dir.path().join("demo").join("8");
+        fs::create_dir_all(&other).unwrap();
+        fs::rename(&files(&dir)[0], other.join(format!("{}.vsnap", saved.id))).unwrap();
+        assert!(store.load(&KEY, "demo", 8, &saved.id).is_err());
+    }
+
+    #[test]
+    fn list_skips_garbage_and_foreign_files() {
+        let (store, dir) = store();
+        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        let project = dir.path().join("demo").join("7");
+        fs::write(project.join("1700000000000-deadbeef.vsnap"), b"garbage").unwrap();
+        fs::write(project.join("1700000000001-deadbeef.vsnap"), b"").unwrap();
+        fs::write(project.join("notes.txt"), b"hello").unwrap();
+        fs::write(project.join("weird.vsnap"), b"hello").unwrap();
+        let listed = store.list(&KEY, "demo", 7).unwrap();
+        assert_eq!(listed, [SnapshotSummary::from(&saved)]);
+        assert_eq!(listed[0].entries[0].state, EntryStateTag::Present);
+        assert!(!serde_json::to_string(&listed).unwrap().contains(DEMO));
+    }
+
+    #[test]
+    fn list_of_unknown_project_is_empty() {
+        let (store, _dir) = store();
+        assert!(store.list(&KEY, "demo", 7).unwrap().is_empty());
+    }
+
+    #[test]
+    fn list_is_newest_first() {
+        let (store, _dir) = store();
+        let old = store.save_at(1_000, &KEY, "demo", 7, entries()).unwrap();
+        let new = store.save_at(20_000, &KEY, "demo", 7, entries()).unwrap();
+        let ids: Vec<_> = store
+            .list(&KEY, "demo", 7)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(ids, [new.id, old.id]);
+    }
+
+    #[test]
+    fn keeps_newest_fifty() {
+        let (store, dir) = store();
+        let saved: Vec<_> = (0..52)
+            .map(|i| store.save_at(1_000 + i, &KEY, "demo", 7, vec![]).unwrap())
+            .collect();
+        assert_eq!(files(&dir).len(), RETENTION);
+        assert!(store.load(&KEY, "demo", 7, &saved[0].id).is_err());
+        assert!(store.load(&KEY, "demo", 7, &saved[1].id).is_err());
+        assert!(store.load(&KEY, "demo", 7, &saved[2].id).is_ok());
+    }
+
+    #[test]
+    fn same_millisecond_saves_keep_both() {
+        let (store, dir) = store();
+        let a = store.save_at(5, &KEY, "demo", 7, entries()).unwrap();
+        let b = store.save_at(5, &KEY, "demo", 7, vec![]).unwrap();
+        assert_ne!(a.id, b.id);
+        assert_eq!(files(&dir).len(), 2);
+    }
+
+    #[test]
+    fn rejects_path_like_ids() {
+        let (store, _dir) = store();
+        assert!(matches!(
+            store.list(&KEY, "../etc", 7),
+            Err(Error::Validation(_))
+        ));
+        assert!(matches!(
+            store.load(&KEY, "demo", 7, "../../x"),
+            Err(Error::Validation(_))
+        ));
+    }
+}
