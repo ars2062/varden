@@ -10,12 +10,14 @@ use specta::Type;
 
 use crate::error::Error;
 use crate::model::{Flags, VariableKind};
+use crate::secrets::SecretStore;
 
 /// Snapshots kept per project; older files are deleted after each save.
 pub const RETENTION: usize = 50;
 
 const EXTENSION: &str = "vsnap";
 const NONCE_LEN: usize = 24;
+const KEY_ID: &str = "snapshot-key";
 
 /// The server state of every target an apply was about to write, taken just before it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -281,6 +283,27 @@ fn parse_id(id: &str) -> Option<(u64, String)> {
         .flatten()
 }
 
+/// The snapshot encryption key, stored hex-encoded under `snapshot-key`; generated only when
+/// the store has no such entry, so an unreadable keychain never replaces an existing key.
+///
+/// @throws Keychain when the store can't be read or written
+pub fn snapshot_key(secrets: &dyn SecretStore) -> Result<[u8; 32], Error> {
+    match secrets.get(KEY_ID) {
+        Ok(stored) => {
+            return hex::decode(stored.trim())
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .ok_or_else(|| Error::Keychain("stored snapshot key is malformed".into()));
+        }
+        Err(Error::NotFound(_)) => {}
+        Err(e) => return Err(e),
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(internal)?;
+    secrets.set(KEY_ID, &hex::encode(key))?;
+    Ok(key)
+}
+
 fn cipher(key: &[u8; 32]) -> XChaCha20Poly1305 {
     XChaCha20Poly1305::new(&(*key).into())
 }
@@ -420,6 +443,42 @@ mod tests {
         let b = store.save_at(5, &KEY, "demo", 7, vec![]).unwrap();
         assert_ne!(a.id, b.id);
         assert_eq!(files(&dir).len(), 2);
+    }
+
+    #[test]
+    fn snapshot_key_is_generated_once() {
+        let secrets = crate::secrets::MemoryStore::default();
+        let first = snapshot_key(&secrets).unwrap();
+        assert_eq!(snapshot_key(&secrets).unwrap(), first);
+        let stored = secrets.get("snapshot-key").unwrap();
+        assert_eq!(stored.len(), 64);
+        assert!(stored.chars().all(|c| c.is_ascii_hexdigit()));
+    }
+
+    struct Locked;
+
+    impl SecretStore for Locked {
+        fn set(&self, _: &str, _: &str) -> Result<(), Error> {
+            panic!("must not overwrite the key")
+        }
+        fn get(&self, _: &str) -> Result<String, Error> {
+            Err(Error::Keychain("locked".into()))
+        }
+        fn delete(&self, _: &str) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn unreadable_keychain_keeps_the_key() {
+        assert!(matches!(snapshot_key(&Locked), Err(Error::Keychain(_))));
+    }
+
+    #[test]
+    fn malformed_snapshot_key_is_an_error() {
+        let secrets = crate::secrets::MemoryStore::default();
+        secrets.set("snapshot-key", "nope").unwrap();
+        assert!(matches!(snapshot_key(&secrets), Err(Error::Keychain(_))));
     }
 
     #[test]

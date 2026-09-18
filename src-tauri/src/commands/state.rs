@@ -90,7 +90,10 @@ impl AppState {
 
     fn gitlab(&self, connection_id: &str) -> Result<GitLab, Error> {
         let connection = self.connections.get(connection_id)?;
-        let token = self.secrets.get(connection_id)?;
+        let token = self.secrets.get(connection_id).map_err(|e| match e {
+            Error::NotFound(_) => Error::Keychain("no token saved for this connection".into()),
+            e => e,
+        })?;
         GitLab::new(&connection.base_url, token, connection.ca_pem.as_deref())
     }
 }

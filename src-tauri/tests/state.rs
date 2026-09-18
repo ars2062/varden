@@ -126,3 +126,17 @@ async fn reveal_returns_value() {
         .unwrap();
     assert_eq!(value.as_deref(), Some("https://example.test"));
 }
+
+#[tokio::test]
+async fn missing_token_is_a_keychain_error() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    f.state.secrets.delete(&c.id).unwrap();
+    let err = f.state.list_variables(&c.id, 7).await.unwrap_err();
+    assert!(matches!(err, Error::Keychain(_)), "{err:?}");
+}

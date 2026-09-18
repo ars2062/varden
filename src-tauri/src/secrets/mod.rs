@@ -5,9 +5,10 @@ use crate::error::Error;
 
 const SERVICE: &str = "dev.varden";
 
-/// Stores one secret (a token) per connection id.
+/// Stores one secret per id: a token per connection id, plus app keys such as `snapshot-key`.
 pub trait SecretStore: Send + Sync {
     fn set(&self, id: &str, secret: &str) -> Result<(), Error>;
+    /// @throws NotFound when there is no entry for `id`; Keychain for any other failure
     fn get(&self, id: &str) -> Result<String, Error>;
     fn delete(&self, id: &str) -> Result<(), Error>;
 }
@@ -27,9 +28,11 @@ impl SecretStore for Keyring {
     }
 
     fn get(&self, id: &str) -> Result<String, Error> {
-        entry(id)?
-            .get_password()
-            .map_err(|e| Error::Keychain(e.to_string()))
+        match entry(id)?.get_password() {
+            Ok(secret) => Ok(secret),
+            Err(keyring::Error::NoEntry) => Err(Error::NotFound(format!("no secret for {id}"))),
+            Err(e) => Err(Error::Keychain(e.to_string())),
+        }
     }
 
     fn delete(&self, id: &str) -> Result<(), Error> {
@@ -56,7 +59,7 @@ impl SecretStore for MemoryStore {
             .unwrap()
             .get(id)
             .cloned()
-            .ok_or_else(|| Error::Keychain(format!("no token for {id}")))
+            .ok_or_else(|| Error::NotFound(format!("no secret for {id}")))
     }
 
     fn delete(&self, id: &str) -> Result<(), Error> {
