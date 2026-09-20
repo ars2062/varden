@@ -2,7 +2,9 @@ use serde_json::json;
 use varden_lib::commands::AppState;
 use varden_lib::connections::ConnectionStore;
 use varden_lib::error::Error;
-use varden_lib::secrets::MemoryStore;
+use varden_lib::model::{Change, ChangeResult, Flags, Variable, VariableKind};
+use varden_lib::secrets::{MemoryStore, SecretStore};
+use varden_lib::snapshots::{EntryState, SnapshotStore, snapshot_key};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -12,14 +14,71 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(Box::new(MemoryStore::default()))
+}
+
+fn fixture_with(secrets: Box<dyn SecretStore>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     Fixture {
         state: AppState {
             connections: ConnectionStore::new(dir.path().into()),
-            secrets: Box::new(MemoryStore::default()),
+            secrets,
+            snapshots: SnapshotStore::new(dir.path().join("snapshots")),
         },
         _dir: dir,
     }
+}
+
+/// Holds tokens but fails every access to the snapshot key.
+#[derive(Default)]
+struct NoSnapshotKey(MemoryStore);
+
+impl SecretStore for NoSnapshotKey {
+    fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+        if id == "snapshot-key" {
+            return Err(Error::Keychain("denied".into()));
+        }
+        self.0.set(id, secret)
+    }
+    fn get(&self, id: &str) -> Result<String, Error> {
+        if id == "snapshot-key" {
+            return Err(Error::Keychain("denied".into()));
+        }
+        self.0.get(id)
+    }
+    fn delete(&self, id: &str) -> Result<(), Error> {
+        self.0.delete(id)
+    }
+}
+
+fn update_api_url(value: &str) -> Change {
+    let var = Variable::new(
+        "API_URL",
+        "*",
+        VariableKind::Env,
+        Flags::default(),
+        Some(value.into()),
+    );
+    let base_version = Variable::new(
+        "API_URL",
+        "*",
+        VariableKind::Env,
+        Flags::default(),
+        Some("https://example.test".into()),
+    )
+    .meta
+    .version;
+    Change::Update { var, base_version }
+}
+
+async fn writes(server: &MockServer) -> usize {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.method.as_str() != "GET")
+        .count()
 }
 
 async fn gitlab(status: u16) -> MockServer {
@@ -35,6 +94,11 @@ async fn gitlab(status: u16) -> MockServer {
             "key": "API_URL", "value": "https://example.test", "variable_type": "env_var",
             "environment_scope": "*", "protected": false, "masked": false, "raw": false
         }])))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/api/v4/projects/7/variables/API_URL"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -139,4 +203,94 @@ async fn missing_token_is_a_keychain_error() {
     f.state.secrets.delete(&c.id).unwrap();
     let err = f.state.list_variables(&c.id, 7).await.unwrap_err();
     assert!(matches!(err, Error::Keychain(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn apply_snapshots_targets_first() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    let results = f
+        .state
+        .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+        .await
+        .unwrap();
+    assert_eq!(results, [ChangeResult::Applied]);
+    let key = snapshot_key(&*f.state.secrets).unwrap();
+    let listed = f.state.snapshots.list(&key, &c.id, 7).unwrap();
+    assert_eq!(listed.len(), 1);
+    let snapshot = f
+        .state
+        .snapshots
+        .load(&key, &c.id, 7, &listed[0].id)
+        .unwrap();
+    assert_eq!(
+        snapshot.entries[0].state,
+        EntryState::Present {
+            kind: VariableKind::Env,
+            flags: Flags::default(),
+            value: "https://example.test".into(),
+        }
+    );
+}
+
+#[tokio::test]
+async fn apply_without_snapshot_key_writes_nothing() {
+    let f = fixture_with(Box::new(NoSnapshotKey::default()));
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    let err = f
+        .state
+        .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Keychain(_)), "{err:?}");
+    assert_eq!(writes(&server).await, 0);
+}
+
+#[tokio::test]
+async fn apply_with_unwritable_snapshot_dir_writes_nothing() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    std::fs::write(f._dir.path().join("snapshots"), b"not a directory").unwrap();
+    assert!(
+        f.state
+            .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+            .await
+            .is_err()
+    );
+    assert_eq!(writes(&server).await, 0);
+}
+
+#[tokio::test]
+async fn empty_apply_takes_no_snapshot() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    assert!(
+        f.state
+            .apply_changes(&c.id, 7, &[])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let key = snapshot_key(&*f.state.secrets).unwrap();
+    assert!(f.state.snapshots.list(&key, &c.id, 7).unwrap().is_empty());
 }

@@ -1,6 +1,7 @@
 use crate::backend::Backend;
 use crate::error::Error;
 use crate::model::{Change, ChangeResult, Issue, Level, Variable, validate};
+use crate::snapshots::{EntryState, SnapshotEntry};
 
 /// Applies changes one by one, in order.
 ///
@@ -17,6 +18,55 @@ pub async fn apply(
         results.push(apply_one(backend, collection, change).await);
     }
     results
+}
+
+/// Reads the current server state of every `(key, scope)` the changes will write, once each,
+/// in first-seen order.
+///
+/// @throws any backend error other than `NotFound`; nothing is written either way
+pub async fn capture(
+    backend: &dyn Backend,
+    collection: &str,
+    changes: &[Change],
+) -> Result<Vec<SnapshotEntry>, Error> {
+    let mut entries: Vec<SnapshotEntry> = Vec::new();
+    for change in changes {
+        let (key, scope) = target(change);
+        if entries.iter().any(|e| e.key == key && e.scope == scope) {
+            continue;
+        }
+        let state = match backend.get(collection, key, scope).await {
+            Ok(Variable {
+                meta,
+                value: Some(value),
+            }) => EntryState::Present {
+                kind: meta.kind,
+                flags: meta.flags,
+                value,
+            },
+            Ok(Variable { meta, value: None }) => EntryState::Hidden {
+                kind: meta.kind,
+                flags: meta.flags,
+            },
+            Err(Error::NotFound(_)) => EntryState::Absent,
+            Err(e) => return Err(e),
+        };
+        entries.push(SnapshotEntry {
+            key: key.to_owned(),
+            scope: scope.to_owned(),
+            state,
+        });
+    }
+    Ok(entries)
+}
+
+/// The `(key, scope)` a change writes.
+fn target(change: &Change) -> (&str, &str) {
+    match change {
+        Change::Create { var } | Change::Update { var, .. } => (&var.meta.key, &var.meta.scope),
+        Change::Delete { key, scope, .. } => (key, scope),
+        Change::Copy { key, to_scope, .. } => (key, to_scope),
+    }
 }
 
 async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> ChangeResult {
@@ -80,11 +130,7 @@ async fn apply_checked(backend: &dyn Backend, collection: &str, change: &Change)
             return ChangeResult::Invalid { issues };
         }
     }
-    let (key, scope) = match change {
-        Change::Create { var } | Change::Update { var, .. } => (&var.meta.key, &var.meta.scope),
-        Change::Delete { key, scope, .. } => (key, scope),
-        Change::Copy { key, to_scope, .. } => (key, to_scope),
-    };
+    let (key, scope) = target(change);
     let current = match backend.get(collection, key, scope).await {
         Ok(var) => Some(var.meta.version),
         Err(Error::NotFound(_)) => None,
@@ -137,6 +183,7 @@ mod tests {
         vars: Mutex<Vec<Variable>>,
         writes: Mutex<usize>,
         fail_write: Option<usize>,
+        fail_get: bool,
     }
 
     impl Memory {
@@ -172,6 +219,9 @@ mod tests {
             Ok(self.vars.lock().unwrap().clone())
         }
         async fn get(&self, _: &str, key: &str, scope: &str) -> Result<Variable, Error> {
+            if self.fail_get {
+                return Err(Error::Network("down".into()));
+            }
             self.vars
                 .lock()
                 .unwrap()
@@ -519,6 +569,76 @@ mod tests {
             ChangeResult::Failed {
                 error: Error::NotFound(_)
             }
+        ));
+    }
+
+    #[tokio::test]
+    async fn capture_records_targets_before_apply() {
+        let mut hidden = var("S", None);
+        hidden.meta.flags.hidden = true;
+        let backend = Memory::with(vec![var("A", Some("a")), hidden]);
+        let changes = [
+            update("A", "b", "a"),
+            Change::Create {
+                var: var("N", Some("n")),
+            },
+            Change::Delete {
+                key: "S".into(),
+                scope: "develop".into(),
+                base_version: "v".into(),
+            },
+            copy("A", None),
+            update("A", "c", "a"),
+        ];
+        let entries = capture(&backend, "1", &changes).await.unwrap();
+        let flags = Flags::default();
+        assert_eq!(
+            entries,
+            [
+                SnapshotEntry {
+                    key: "A".into(),
+                    scope: "develop".into(),
+                    state: EntryState::Present {
+                        kind: VariableKind::Env,
+                        flags,
+                        value: "a".into()
+                    },
+                },
+                SnapshotEntry {
+                    key: "N".into(),
+                    scope: "develop".into(),
+                    state: EntryState::Absent,
+                },
+                SnapshotEntry {
+                    key: "S".into(),
+                    scope: "develop".into(),
+                    state: EntryState::Hidden {
+                        kind: VariableKind::Env,
+                        flags: Flags {
+                            hidden: true,
+                            ..flags
+                        },
+                    },
+                },
+                SnapshotEntry {
+                    key: "A".into(),
+                    scope: "main".into(),
+                    state: EntryState::Absent,
+                },
+            ]
+        );
+        assert_eq!(*backend.writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn capture_fails_when_server_unreadable() {
+        let backend = Memory {
+            fail_get: true,
+            ..Memory::with(vec![var("A", Some("a"))])
+        };
+        assert!(matches!(
+            capture(&backend, "1", &[update("A", "b", "a")]).await,
+            Err(Error::Network(_))
         ));
     }
 }

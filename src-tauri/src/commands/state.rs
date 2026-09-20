@@ -1,15 +1,17 @@
-use crate::apply::apply;
+use crate::apply::{apply, capture};
 use crate::backend::Backend;
 use crate::backend::gitlab::{GitLab, ProjectRef};
 use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
 use crate::model::{Change, ChangeResult, VariableMeta};
 use crate::secrets::SecretStore;
+use crate::snapshots::{SnapshotStore, snapshot_key};
 
 /// Everything commands need; held in Tauri managed state.
 pub struct AppState {
     pub connections: ConnectionStore,
     pub secrets: Box<dyn SecretStore>,
+    pub snapshots: SnapshotStore,
 }
 
 impl AppState {
@@ -78,14 +80,24 @@ impl AppState {
         Ok(var.value)
     }
 
+    /// Snapshots every target, then applies. Fails before any write when the snapshot can't be
+    /// taken or saved. An empty batch takes no snapshot.
     pub async fn apply_changes(
         &self,
         connection_id: &str,
         project_id: u32,
         changes: &[Change],
     ) -> Result<Vec<ChangeResult>, Error> {
+        if changes.is_empty() {
+            return Ok(Vec::new());
+        }
         let gitlab = self.gitlab(connection_id)?;
-        Ok(apply(&gitlab, &project_id.to_string(), changes).await)
+        let collection = project_id.to_string();
+        let key = snapshot_key(self.secrets.as_ref())?;
+        let entries = capture(&gitlab, &collection, changes).await?;
+        self.snapshots
+            .save(&key, connection_id, project_id, entries)?;
+        Ok(apply(&gitlab, &collection, changes).await)
     }
 
     fn gitlab(&self, connection_id: &str) -> Result<GitLab, Error> {
