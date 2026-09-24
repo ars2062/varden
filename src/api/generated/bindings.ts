@@ -13,6 +13,8 @@ export const commands = {
 	revealVariable: (connectionId: string, projectId: number, key: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reveal_variable", { connectionId, projectId, key, scope }, options),
 	validateVariable: (variable: Variable, options?: InvokeOptions) => __TAURI_INVOKE<Issue[]>("validate_variable", { variable }, options),
 	applyChanges: (connectionId: string, projectId: number, changes: Change[], options?: InvokeOptions) => __TAURI_INVOKE<ChangeResult[]>("apply_changes", { connectionId, projectId, changes }, options),
+	/**  Lists the project's snapshots, newest first. Never includes values. */
+	listSnapshots: (connectionId: string, projectId: number, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotSummary[]>("list_snapshots", { connectionId, projectId }, options),
 	/**  Tells the core whether quitting now would discard drafts. */
 	setUnsaved: (unsaved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved", { unsaved }, options),
 	/**  Quits the app after the user confirmed discarding drafts. */
@@ -26,7 +28,12 @@ export type Change = { type: "create"; var: Variable } | { type: "update"; var: 
  *  Copies `key` from one scope to another; the core reads the source value at apply time.
  *  `base_version` is `None` when the target must not exist yet.
  */
-{ type: "copy"; key: string; fromScope: string; toScope: string; baseVersion: string | null };
+{ type: "copy"; key: string; fromScope: string; toScope: string; baseVersion: string | null } | 
+/**
+ *  Puts `(key, scope)` back to what snapshot `snapshot_id` recorded; the core reads the
+ *  recorded value at apply time. `base_version` is `None` when the variable is absent now.
+ */
+{ type: "restore"; snapshotId: string; key: string; scope: string; baseVersion: string | null };
 
 export type ChangeResult = { type: "applied" } | 
 /**  The server state no longer matches the change's base; `None` when the variable is gone. */
@@ -39,6 +46,9 @@ export type Connection = {
 	baseUrl: string,
 	caPem: string | null,
 };
+
+/**  The variant of an [`EntryState`], without its value. */
+export type EntryStateTag = "present" | "absent" | "hidden";
 
 /**  Errors returned to the UI. Messages never contain tokens or variable values. */
 export type Error = { code: "Unauthorized"; message: string } | { code: "Forbidden"; message: string } | { code: "NotFound"; message: string } | { code: "Conflict"; message: string } | { code: "Validation"; message: string } | { code: "Network"; message: string } | { code: "Keychain"; message: string } | { code: "Internal"; message: string };
@@ -61,6 +71,21 @@ export type Level = "Error" | "Warning";
 export type ProjectRef = {
 	id: number,
 	pathWithNamespace: string,
+};
+
+/**  A snapshot entry safe to send to the UI. */
+export type SnapshotEntryMeta = {
+	key: string,
+	scope: string,
+	state: EntryStateTag,
+};
+
+/**  A snapshot without values, for listing. */
+export type SnapshotSummary = {
+	id: string,
+	/**  Exported as `number`: unix millis stay exact below 2^53. */
+	takenAtMs: number | null,
+	entries: SnapshotEntryMeta[],
 };
 
 export type Variable = {

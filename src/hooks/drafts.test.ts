@@ -206,3 +206,54 @@ describe('copy drafts', () => {
     });
   });
 });
+
+describe('restore drafts', () => {
+  const restore = (baseVersion: string | null): Change => ({
+    type: 'restore',
+    snapshotId: '1764170000000-ab12cd34',
+    key: 'A',
+    scope: 'main',
+    baseVersion,
+  });
+
+  it('targets its own scope', () => {
+    expect(changeTarget(restore(null))).toEqual({ key: 'A', scope: 'main' });
+  });
+
+  it('keeps the loaded base when it replaces an earlier draft', () => {
+    const drafts = upsertDraft(
+      [update('A', 'main', 'y', 'h0')],
+      restore('ignored'),
+    );
+    expect(drafts).toEqual([restore('h0')]);
+  });
+
+  it('turns into a create when edited and the target did not exist', () => {
+    const drafts = upsertDraft(
+      [restore(null)],
+      update('A', 'main', 'y', 'ignored'),
+    );
+    expect(drafts).toEqual([
+      { type: 'create', var: variable('A', 'main', 'y') },
+    ]);
+  });
+
+  it('turns into an update on the original base when edited', () => {
+    const drafts = upsertDraft(
+      [restore('h0')],
+      update('A', 'main', 'y', 'ignored'),
+    );
+    expect(drafts[0]).toMatchObject({ type: 'update', baseVersion: 'h0' });
+  });
+
+  it('rebases onto the current target version', () => {
+    expect(rebaseDraft([restore(null)], 'A', 'main', 'h1')[0]).toMatchObject({
+      type: 'restore',
+      baseVersion: 'h1',
+    });
+    expect(rebaseDraft([restore('h0')], 'A', 'main', null)[0]).toMatchObject({
+      type: 'restore',
+      baseVersion: null,
+    });
+  });
+});

@@ -5,7 +5,7 @@ use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
 use crate::model::{Change, ChangeResult, VariableMeta};
 use crate::secrets::SecretStore;
-use crate::snapshots::{SnapshotStore, snapshot_key};
+use crate::snapshots::{ProjectSnapshots, SnapshotStore, SnapshotSummary, snapshot_key};
 
 /// Everything commands need; held in Tauri managed state.
 pub struct AppState {
@@ -97,7 +97,23 @@ impl AppState {
         let entries = capture(&gitlab, &collection, changes).await?;
         self.snapshots
             .save(&key, connection_id, project_id, entries)?;
-        Ok(apply(&gitlab, &collection, changes).await)
+        let source = ProjectSnapshots {
+            store: &self.snapshots,
+            key,
+            connection_id,
+            project_id,
+        };
+        Ok(apply(&gitlab, &collection, &source, changes).await)
+    }
+
+    /// The project's snapshots, newest first, without values.
+    pub fn list_snapshots(
+        &self,
+        connection_id: &str,
+        project_id: u32,
+    ) -> Result<Vec<SnapshotSummary>, Error> {
+        let key = snapshot_key(self.secrets.as_ref())?;
+        self.snapshots.list(&key, connection_id, project_id)
     }
 
     fn gitlab(&self, connection_id: &str) -> Result<GitLab, Error> {

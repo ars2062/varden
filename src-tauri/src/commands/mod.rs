@@ -21,6 +21,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             handlers::reveal_variable,
             handlers::validate_variable,
             handlers::apply_changes,
+            handlers::list_snapshots,
             handlers::set_unsaved,
             handlers::quit,
         ])

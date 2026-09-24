@@ -5,6 +5,7 @@ export const draftLabels: Record<Change['type'], string> = {
   update: 'edited',
   delete: 'deleting',
   copy: 'copying',
+  restore: 'restoring',
 };
 
 export const draftColors: Record<Change['type'], string> = {
@@ -12,4 +13,5 @@ export const draftColors: Record<Change['type'], string> = {
   update: 'yellow',
   delete: 'red',
   copy: 'cyan',
+  restore: 'violet',
 };

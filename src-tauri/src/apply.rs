@@ -1,21 +1,22 @@
 use crate::backend::Backend;
 use crate::error::Error;
 use crate::model::{Change, ChangeResult, Issue, Level, Variable, validate};
-use crate::snapshots::{EntryState, SnapshotEntry};
+use crate::snapshots::{EntryState, SnapshotEntry, SnapshotSource};
 
 /// Applies changes one by one, in order.
 ///
 /// Each change is validated, then checked against the server's current value; a change whose
 /// base no longer matches is reported as a conflict and not written. A failure does not stop
-/// the remaining changes. Nothing is retried.
+/// the remaining changes. Nothing is retried. Restores read their values from `snapshots`.
 pub async fn apply(
     backend: &dyn Backend,
     collection: &str,
+    snapshots: &dyn SnapshotSource,
     changes: &[Change],
 ) -> Vec<ChangeResult> {
     let mut results = Vec::with_capacity(changes.len());
     for change in changes {
-        results.push(apply_one(backend, collection, change).await);
+        results.push(apply_one(backend, collection, snapshots, change).await);
     }
     results
 }
@@ -66,11 +67,36 @@ fn target(change: &Change) -> (&str, &str) {
         Change::Create { var } | Change::Update { var, .. } => (&var.meta.key, &var.meta.scope),
         Change::Delete { key, scope, .. } => (key, scope),
         Change::Copy { key, to_scope, .. } => (key, to_scope),
+        Change::Restore { key, scope, .. } => (key, scope),
     }
 }
 
-async fn apply_one(backend: &dyn Backend, collection: &str, change: &Change) -> ChangeResult {
+async fn apply_one(
+    backend: &dyn Backend,
+    collection: &str,
+    snapshots: &dyn SnapshotSource,
+    change: &Change,
+) -> ChangeResult {
     match change {
+        Change::Restore {
+            snapshot_id,
+            key,
+            scope,
+            base_version,
+        } => match resolve_restore(
+            backend,
+            collection,
+            snapshots,
+            snapshot_id,
+            key,
+            scope,
+            base_version,
+        )
+        .await
+        {
+            Ok(resolved) => apply_checked(backend, collection, &resolved).await,
+            Err(result) => result,
+        },
         Change::Copy {
             key,
             from_scope,
@@ -123,6 +149,52 @@ async fn resolve_copy(
     })
 }
 
+/// Turns a restore into the create, update or delete that puts the recorded state back.
+///
+/// Restoring an absent entry with no base is a no-op when the variable is still absent, and a
+/// conflict when it has been created since.
+async fn resolve_restore(
+    backend: &dyn Backend,
+    collection: &str,
+    snapshots: &dyn SnapshotSource,
+    snapshot_id: &str,
+    key: &str,
+    scope: &str,
+    base_version: &Option<String>,
+) -> Result<Change, ChangeResult> {
+    let state = snapshots
+        .entry(snapshot_id, key, scope)
+        .map_err(|error| ChangeResult::Failed { error })?;
+    match (state, base_version) {
+        (EntryState::Present { kind, flags, value }, None) => Ok(Change::Create {
+            var: Variable::new(key, scope, kind, flags, Some(value)),
+        }),
+        (EntryState::Present { kind, flags, value }, Some(base_version)) => Ok(Change::Update {
+            var: Variable::new(key, scope, kind, flags, Some(value)),
+            base_version: base_version.clone(),
+        }),
+        (EntryState::Absent, Some(base_version)) => Ok(Change::Delete {
+            key: key.to_owned(),
+            scope: scope.to_owned(),
+            base_version: base_version.clone(),
+        }),
+        (EntryState::Absent, None) => Err(match backend.get(collection, key, scope).await {
+            Err(Error::NotFound(_)) => ChangeResult::Applied,
+            Err(error) => ChangeResult::Failed { error },
+            Ok(current) => ChangeResult::Conflict {
+                current_version: Some(current.meta.version),
+            },
+        }),
+        (EntryState::Hidden { .. }, _) => Err(ChangeResult::Invalid {
+            issues: vec![Issue {
+                level: Level::Error,
+                field: "value",
+                message: "Hidden values weren't captured, so this can't be restored.".into(),
+            }],
+        }),
+    }
+}
+
 async fn apply_checked(backend: &dyn Backend, collection: &str, change: &Change) -> ChangeResult {
     if let Change::Create { var } | Change::Update { var, .. } = change {
         let issues = validate(var);
@@ -161,7 +233,9 @@ async fn apply_checked(backend: &dyn Backend, collection: &str, change: &Change)
         (Change::Delete { key, scope, .. }, Some(_)) => {
             backend.delete(collection, key, scope).await
         }
-        (Change::Copy { .. }, _) => unreachable!("copies are resolved by apply_one"),
+        (Change::Copy { .. } | Change::Restore { .. }, _) => {
+            unreachable!("copies and restores are resolved by apply_one")
+        }
     };
     match written {
         Ok(()) => ChangeResult::Applied,
@@ -177,6 +251,51 @@ mod tests {
 
     use super::*;
     use crate::model::{Flags, Variable, VariableKind};
+
+    /// Snapshot entries recorded under the id `s1`.
+    #[derive(Default)]
+    struct Recorded(Vec<SnapshotEntry>);
+
+    impl SnapshotSource for Recorded {
+        fn entry(&self, snapshot_id: &str, key: &str, scope: &str) -> Result<EntryState, Error> {
+            if snapshot_id != "s1" {
+                return Err(Error::NotFound("snapshot".into()));
+            }
+            self.0
+                .iter()
+                .find(|e| e.key == key && e.scope == scope)
+                .map(|e| e.state.clone())
+                .ok_or_else(|| Error::NotFound("entry".into()))
+        }
+    }
+
+    fn recorded(key: &str, state: EntryState) -> Recorded {
+        Recorded(vec![SnapshotEntry {
+            key: key.into(),
+            scope: "develop".into(),
+            state,
+        }])
+    }
+
+    fn present(value: &str) -> EntryState {
+        EntryState::Present {
+            kind: VariableKind::File,
+            flags: Flags {
+                protected: true,
+                ..Flags::default()
+            },
+            value: value.into(),
+        }
+    }
+
+    fn restore(key: &str, base_version: Option<String>) -> Change {
+        Change::Restore {
+            snapshot_id: "s1".into(),
+            key: key.into(),
+            scope: "develop".into(),
+            base_version,
+        }
+    }
 
     #[derive(Default)]
     struct Memory {
@@ -286,7 +405,13 @@ mod tests {
     #[tokio::test]
     async fn applies_when_base_matches() {
         let backend = Memory::with(vec![var("A", Some("a"))]);
-        let results = apply(&backend, "1", &[update("A", "b", "a")]).await;
+        let results = apply(
+            &backend,
+            "1",
+            &Recorded::default(),
+            &[update("A", "b", "a")],
+        )
+        .await;
         assert_eq!(results, [ChangeResult::Applied]);
         assert_eq!(backend.value("A", "develop"), Some(Some("b".into())));
     }
@@ -294,7 +419,13 @@ mod tests {
     #[tokio::test]
     async fn conflict_when_server_changed() {
         let backend = Memory::with(vec![var("A", Some("b"))]);
-        let results = apply(&backend, "1", &[update("A", "c", "a")]).await;
+        let results = apply(
+            &backend,
+            "1",
+            &Recorded::default(),
+            &[update("A", "c", "a")],
+        )
+        .await;
         assert_eq!(
             results,
             [ChangeResult::Conflict {
@@ -310,6 +441,7 @@ mod tests {
         let results = apply(
             &backend,
             "1",
+            &Recorded::default(),
             &[Change::Create {
                 var: var("A", Some("x")),
             }],
@@ -325,6 +457,7 @@ mod tests {
         let results = apply(
             &backend,
             "1",
+            &Recorded::default(),
             &[Change::Create {
                 var: var("A", Some("x")),
             }],
@@ -343,7 +476,7 @@ mod tests {
             base_version: base("A", "a"),
         };
         assert!(matches!(
-            apply(&backend, "1", &[stale]).await[0],
+            apply(&backend, "1", &Recorded::default(), &[stale]).await[0],
             ChangeResult::Conflict { .. }
         ));
         let fresh = Change::Delete {
@@ -352,7 +485,7 @@ mod tests {
             base_version: base("A", "b"),
         };
         assert_eq!(
-            apply(&backend, "1", &[fresh]).await,
+            apply(&backend, "1", &Recorded::default(), &[fresh]).await,
             [ChangeResult::Applied]
         );
         assert_eq!(backend.value("A", "develop"), None);
@@ -367,7 +500,7 @@ mod tests {
             var: masked,
             base_version: base("A", "a"),
         };
-        let results = apply(&backend, "1", &[change]).await;
+        let results = apply(&backend, "1", &Recorded::default(), &[change]).await;
         assert!(matches!(results[0], ChangeResult::Invalid { .. }));
         assert_eq!(*backend.writes.lock().unwrap(), 0);
     }
@@ -375,7 +508,13 @@ mod tests {
     #[tokio::test]
     async fn warnings_do_not_block() {
         let backend = Memory::with(vec![var("A", Some("a"))]);
-        let results = apply(&backend, "1", &[update("A", "pa$word", "a")]).await;
+        let results = apply(
+            &backend,
+            "1",
+            &Recorded::default(),
+            &[update("A", "pa$word", "a")],
+        )
+        .await;
         assert_eq!(results, [ChangeResult::Applied]);
     }
 
@@ -394,7 +533,7 @@ mod tests {
             update("B", "x", "a"),
             update("C", "x", "a"),
         ];
-        let results = apply(&backend, "1", &changes).await;
+        let results = apply(&backend, "1", &Recorded::default(), &changes).await;
         assert_eq!(results[0], ChangeResult::Applied);
         assert!(matches!(results[1], ChangeResult::Failed { .. }));
         assert_eq!(results[2], ChangeResult::Applied);
@@ -412,7 +551,7 @@ mod tests {
             base_version,
         };
         assert_eq!(
-            apply(&backend, "1", &[change]).await,
+            apply(&backend, "1", &Recorded::default(), &[change]).await,
             [ChangeResult::Applied]
         );
         assert_eq!(backend.value("S", "develop"), Some(None));
@@ -431,7 +570,7 @@ mod tests {
             var: var("A", Some("b")),
             base_version: loaded.meta.version.clone(),
         };
-        let results = apply(&backend, "1", &[change]).await;
+        let results = apply(&backend, "1", &Recorded::default(), &[change]).await;
         assert!(
             matches!(results[0], ChangeResult::Conflict { .. }),
             "{results:?}"
@@ -462,7 +601,7 @@ mod tests {
             base_version: loaded.meta.version.clone(),
         };
         assert!(matches!(
-            apply(&backend, "1", &[change]).await[0],
+            apply(&backend, "1", &Recorded::default(), &[change]).await[0],
             ChangeResult::Conflict { .. }
         ));
     }
@@ -500,7 +639,7 @@ mod tests {
         );
         let backend = Memory::with(vec![source]);
         assert_eq!(
-            apply(&backend, "1", &[copy("A", None)]).await,
+            apply(&backend, "1", &Recorded::default(), &[copy("A", None)]).await,
             [ChangeResult::Applied]
         );
         let copied = backend.get("1", "A", "main").await.unwrap();
@@ -513,7 +652,7 @@ mod tests {
     async fn copy_without_base_conflicts_when_target_exists() {
         let backend = Memory::with(vec![var("A", Some("x")), in_main("A", "old")]);
         assert!(matches!(
-            apply(&backend, "1", &[copy("A", None)]).await[0],
+            apply(&backend, "1", &Recorded::default(), &[copy("A", None)]).await[0],
             ChangeResult::Conflict { .. }
         ));
         assert_eq!(backend.value("A", "main"), Some(Some("old".into())));
@@ -525,7 +664,13 @@ mod tests {
         let base = target.meta.version.clone();
         let backend = Memory::with(vec![var("A", Some("x")), target]);
         assert_eq!(
-            apply(&backend, "1", &[copy("A", Some(base))]).await,
+            apply(
+                &backend,
+                "1",
+                &Recorded::default(),
+                &[copy("A", Some(base))]
+            )
+            .await,
             [ChangeResult::Applied]
         );
         assert_eq!(backend.value("A", "main"), Some(Some("x".into())));
@@ -536,7 +681,13 @@ mod tests {
         let stale = in_main("A", "older").meta.version;
         let backend = Memory::with(vec![var("A", Some("x")), in_main("A", "old")]);
         assert!(matches!(
-            apply(&backend, "1", &[copy("A", Some(stale))]).await[0],
+            apply(
+                &backend,
+                "1",
+                &Recorded::default(),
+                &[copy("A", Some(stale))]
+            )
+            .await[0],
             ChangeResult::Conflict { .. }
         ));
     }
@@ -555,7 +706,7 @@ mod tests {
         );
         let backend = Memory::with(vec![hidden]);
         assert!(matches!(
-            apply(&backend, "1", &[copy("S", None)]).await[0],
+            apply(&backend, "1", &Recorded::default(), &[copy("S", None)]).await[0],
             ChangeResult::Invalid { .. }
         ));
         assert_eq!(*backend.writes.lock().unwrap(), 0);
@@ -565,7 +716,7 @@ mod tests {
     async fn copy_of_missing_source_fails() {
         let backend = Memory::default();
         assert!(matches!(
-            apply(&backend, "1", &[copy("A", None)]).await[0],
+            apply(&backend, "1", &Recorded::default(), &[copy("A", None)]).await[0],
             ChangeResult::Failed {
                 error: Error::NotFound(_)
             }
@@ -640,5 +791,141 @@ mod tests {
             capture(&backend, "1", &[update("A", "b", "a")]).await,
             Err(Error::Network(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn restore_recreates_absent_variable() {
+        let backend = Memory::default();
+        let snapshots = recorded("A", present("old"));
+        assert_eq!(
+            apply(&backend, "1", &snapshots, &[restore("A", None)]).await,
+            [ChangeResult::Applied]
+        );
+        let restored = backend.get("1", "A", "develop").await.unwrap();
+        assert_eq!(restored.value.as_deref(), Some("old"));
+        assert_eq!(restored.meta.kind, VariableKind::File);
+        assert!(restored.meta.flags.protected);
+    }
+
+    #[tokio::test]
+    async fn restore_overwrites_at_base() {
+        let current = var("A", Some("new"));
+        let base = current.meta.version.clone();
+        let backend = Memory::with(vec![current]);
+        let snapshots = recorded("A", present("old"));
+        assert_eq!(
+            apply(&backend, "1", &snapshots, &[restore("A", Some(base))]).await,
+            [ChangeResult::Applied]
+        );
+        assert_eq!(backend.value("A", "develop"), Some(Some("old".into())));
+    }
+
+    #[tokio::test]
+    async fn restore_conflicts_on_stale_base() {
+        let backend = Memory::with(vec![var("A", Some("newer"))]);
+        let snapshots = recorded("A", present("old"));
+        let stale = base("A", "new");
+        assert!(matches!(
+            apply(&backend, "1", &snapshots, &[restore("A", Some(stale))]).await[0],
+            ChangeResult::Conflict { .. }
+        ));
+        assert_eq!(*backend.writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn restore_of_absent_entry_deletes() {
+        let current = var("A", Some("new"));
+        let base = current.meta.version.clone();
+        let backend = Memory::with(vec![current]);
+        let snapshots = recorded("A", EntryState::Absent);
+        assert_eq!(
+            apply(&backend, "1", &snapshots, &[restore("A", Some(base))]).await,
+            [ChangeResult::Applied]
+        );
+        assert_eq!(backend.value("A", "develop"), None);
+    }
+
+    #[tokio::test]
+    async fn restore_of_absent_entry_when_already_absent_is_a_no_op() {
+        let backend = Memory::default();
+        let snapshots = recorded("A", EntryState::Absent);
+        assert_eq!(
+            apply(&backend, "1", &snapshots, &[restore("A", None)]).await,
+            [ChangeResult::Applied]
+        );
+        assert_eq!(*backend.writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn restore_of_absent_entry_conflicts_when_recreated_since() {
+        let backend = Memory::with(vec![var("A", Some("new"))]);
+        let snapshots = recorded("A", EntryState::Absent);
+        assert!(matches!(
+            apply(&backend, "1", &snapshots, &[restore("A", None)]).await[0],
+            ChangeResult::Conflict {
+                current_version: Some(_)
+            }
+        ));
+        assert_eq!(backend.value("A", "develop"), Some(Some("new".into())));
+    }
+
+    #[tokio::test]
+    async fn restore_of_hidden_entry_is_invalid() {
+        let backend = Memory::default();
+        let snapshots = recorded(
+            "S",
+            EntryState::Hidden {
+                kind: VariableKind::Env,
+                flags: Flags::default(),
+            },
+        );
+        let results = apply(&backend, "1", &snapshots, &[restore("S", None)]).await;
+        let ChangeResult::Invalid { issues } = &results[0] else {
+            panic!("{results:?}");
+        };
+        assert_eq!(
+            issues[0].message,
+            "Hidden values weren't captured, so this can't be restored."
+        );
+        assert_eq!(*backend.writes.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn restore_of_missing_entry_fails() {
+        let backend = Memory::default();
+        assert!(matches!(
+            apply(&backend, "1", &Recorded::default(), &[restore("A", None)]).await[0],
+            ChangeResult::Failed {
+                error: Error::NotFound(_)
+            }
+        ));
+    }
+
+    #[tokio::test]
+    async fn restore_validates_recorded_value() {
+        let backend = Memory::default();
+        let snapshots = recorded(
+            "A",
+            EntryState::Present {
+                kind: VariableKind::Env,
+                flags: Flags {
+                    masked: true,
+                    ..Flags::default()
+                },
+                value: "short".into(),
+            },
+        );
+        assert!(matches!(
+            apply(&backend, "1", &snapshots, &[restore("A", None)]).await[0],
+            ChangeResult::Invalid { .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn capture_records_restore_target() {
+        let backend = Memory::with(vec![var("A", Some("a"))]);
+        let entries = capture(&backend, "1", &[restore("A", None)]).await.unwrap();
+        assert_eq!(entries[0].key, "A");
+        assert_eq!(entries[0].scope, "develop");
     }
 }

@@ -13,6 +13,7 @@ import { useState } from 'react';
 
 import type { Change, VariableMeta } from '@/api';
 import { changeTarget } from '@/hooks';
+import { snapshotTime } from '@/utils';
 
 import { draftColors } from '../draft-badge';
 import { FlagBadges } from '../flag-badges';
@@ -22,6 +23,20 @@ export type ChangeDiffProps = {
   change: Change;
   current?: VariableMeta;
   onDiscard: () => void;
+};
+
+const RestoreNote = (props: { snapshotId: string }) => {
+  const { snapshotId } = props;
+  const takenAt = snapshotTime(snapshotId);
+  return (
+    <Text size="sm" c="dimmed">
+      value restored from snapshot{' '}
+      <Code>
+        {takenAt === null ? snapshotId : new Date(takenAt).toLocaleString()}
+      </Code>{' '}
+      when applied
+    </Text>
+  );
 };
 
 const NewValue = (props: { value: string | null }) => {
@@ -65,6 +80,9 @@ export const ChangeDiff = (props: ChangeDiffProps) => {
             <Text size="sm" c="dimmed">
               value copied from <Code>{change.fromScope}</Code> when applied
             </Text>
+          )}
+          {change.type === 'restore' && (
+            <RestoreNote snapshotId={change.snapshotId} />
           )}
           {(change.type === 'create' || change.type === 'update') && (
             <>

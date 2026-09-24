@@ -6,6 +6,7 @@ use crate::connections::Connection;
 use crate::error::Error;
 use crate::exit_guard::ExitGuard;
 use crate::model::{Change, ChangeResult, Issue, Variable, VariableMeta, validate};
+use crate::snapshots::SnapshotSummary;
 
 #[tauri::command]
 #[specta::specta]
@@ -82,6 +83,17 @@ pub async fn apply_changes(
     state
         .apply_changes(&connection_id, project_id, &changes)
         .await
+}
+
+/// Lists the project's snapshots, newest first. Never includes values.
+#[tauri::command]
+#[specta::specta]
+pub fn list_snapshots(
+    state: State<'_, AppState>,
+    connection_id: String,
+    project_id: u32,
+) -> Result<Vec<SnapshotSummary>, Error> {
+    state.list_snapshots(&connection_id, project_id)
 }
 
 /// Tells the core whether quitting now would discard drafts.

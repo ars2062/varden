@@ -79,6 +79,8 @@ pub struct SnapshotEntryMeta {
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotSummary {
     pub id: String,
+    /// Exported as `number`: unix millis stay exact below 2^53.
+    #[specta(type = f64)]
     pub taken_at_ms: u64,
     pub entries: Vec<SnapshotEntryMeta>,
 }
@@ -102,6 +104,32 @@ impl From<&Snapshot> for SnapshotSummary {
                 })
                 .collect(),
         }
+    }
+}
+
+/// Looks up what a snapshot recorded for one `(key, scope)`.
+pub trait SnapshotSource: Send + Sync {
+    /// @throws NotFound when the snapshot or the entry doesn't exist
+    fn entry(&self, snapshot_id: &str, key: &str, scope: &str) -> Result<EntryState, Error>;
+}
+
+/// A project's snapshots in a [`SnapshotStore`], opened with the snapshot key.
+pub struct ProjectSnapshots<'a> {
+    pub store: &'a SnapshotStore,
+    pub key: [u8; 32],
+    pub connection_id: &'a str,
+    pub project_id: u32,
+}
+
+impl SnapshotSource for ProjectSnapshots<'_> {
+    fn entry(&self, snapshot_id: &str, key: &str, scope: &str) -> Result<EntryState, Error> {
+        self.store
+            .load(&self.key, self.connection_id, self.project_id, snapshot_id)?
+            .entries
+            .into_iter()
+            .find(|e| e.key == key && e.scope == scope)
+            .map(|e| e.state)
+            .ok_or_else(|| Error::NotFound(format!("{key} ({scope}) in snapshot {snapshot_id}")))
     }
 }
 

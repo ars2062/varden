@@ -32,6 +32,14 @@ pub enum Change {
         to_scope: String,
         base_version: Option<String>,
     },
+    /// Puts `(key, scope)` back to what snapshot `snapshot_id` recorded; the core reads the
+    /// recorded value at apply time. `base_version` is `None` when the variable is absent now.
+    Restore {
+        snapshot_id: String,
+        key: String,
+        scope: String,
+        base_version: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
