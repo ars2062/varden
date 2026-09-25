@@ -83,8 +83,11 @@ export type SnapshotEntryMeta = {
 /**  A snapshot without values, for listing. */
 export type SnapshotSummary = {
 	id: string,
-	/**  Exported as `number`: unix millis stay exact below 2^53. */
-	takenAtMs: number | null,
+	/**
+	 *  Exported as a plain `number` (the override only picks the TS type; JSON numbers carry
+	 *  unix millis exactly below 2^53).
+	 */
+	takenAtMs: number,
 	entries: SnapshotEntryMeta[],
 };
 

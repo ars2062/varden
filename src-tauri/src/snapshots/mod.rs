@@ -79,8 +79,9 @@ pub struct SnapshotEntryMeta {
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotSummary {
     pub id: String,
-    /// Exported as `number`: unix millis stay exact below 2^53.
-    #[specta(type = f64)]
+    /// Exported as a plain `number` (the override only picks the TS type; JSON numbers carry
+    /// unix millis exactly below 2^53).
+    #[specta(type = u32)]
     pub taken_at_ms: u64,
     pub entries: Vec<SnapshotEntryMeta>,
 }
