@@ -19,6 +19,7 @@ import { ErrorMessage } from '@/components/error-message';
 import {
   EditorDrawer,
   type EditorTarget,
+  HistoryView,
   ReviewView,
   ScopeCompare,
   ScopeMatrix,
@@ -33,13 +34,14 @@ import {
   useRecentProjects,
 } from '@/hooks';
 
-type View = 'matrix' | 'list' | 'scope' | 'compare' | 'review';
+type View = 'matrix' | 'list' | 'scope' | 'compare' | 'history' | 'review';
 
 const views = [
   { value: 'matrix', label: 'Matrix' },
   { value: 'list', label: 'List' },
   { value: 'scope', label: 'By scope' },
   { value: 'compare', label: 'Compare' },
+  { value: 'history', label: 'History' },
 ];
 
 const VariableSearch = (props: {
@@ -101,6 +103,7 @@ const ProjectView = () => {
       {view === 'scope' && (
         <ScopeView variables={variables.data} onEdit={setTarget} />
       )}
+      {view === 'history' && <HistoryView variables={variables.data} />}
       {view === 'review' && <ReviewView variables={variables.data} />}
       <VariableSearch variables={variables.data} onEdit={setTarget} />
       <EditorDrawer target={target} onClose={() => setTarget(null)} />

@@ -5,6 +5,7 @@ export * from './draft-badge';
 export * from './editor-drawer';
 export * from './file-compare';
 export * from './flag-badges';
+export * from './history-view';
 export * from './reveal-value';
 export * from './review-view';
 export * from './row-menu';

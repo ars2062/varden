@@ -11,6 +11,7 @@ import {
   commands,
   type Variable,
 } from './generated/bindings';
+import { snapshotKeys } from './snapshots.query';
 
 export type ProjectRoute = { connectionId: string; projectId: number };
 
@@ -54,7 +55,10 @@ export const useApply = (
       commands.applyChanges(route.connectionId, route.projectId, changes),
     onSuccess: (results, sent) => onApplied(sent, results),
     onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: variableKeys.list(route) }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: variableKeys.list(route) }),
+        queryClient.invalidateQueries({ queryKey: snapshotKeys.list(route) }),
+      ]),
   });
 };
 
