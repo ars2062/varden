@@ -84,6 +84,8 @@ src-tauri/src/
   backend/      # Backend trait + one module per provider (gitlab/, later k8s/)
   model/        # provider-neutral types: Collection, Variable, Scope, Change
   secrets/      # keychain / keystore access
+  snapshots/    # encrypted pre-apply snapshots (SnapshotStore) and their key
+  apply.rs      # applies changes with conflict checks; resolves Copy/Restore; captures snapshots
 ```
 
 - The UI talks only to `commands/`. Commands never return raw values unless the call is an explicit reveal.

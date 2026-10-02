@@ -35,10 +35,11 @@ The core is provider-neutral on purpose: the planned Kubernetes backend (Secrets
 
 ## Roadmap
 
-- [ ] v0.1: connections, list, matrix and scope views, edit, review and apply
-- [ ] v0.2: `.env` file-variable editor, compare and clone scopes, validation, snapshots
-- [ ] v0.3: Android build with biometric unlock, `.env` import/export, group variables
-- [ ] v0.4: required-variables contract file, run pipeline
+- [x] v0.1: connections, list, matrix and scope views, edit, review and apply
+- [x] v0.2: `.env` file-variable editor, compare and clone scopes, validation
+- [x] v0.3: encrypted snapshots before every apply, History view, restore through drafts
+- [ ] Android build with biometric unlock, `.env` import/export, group variables
+- [ ] Required-variables contract file, run pipeline
 - [ ] Kubernetes Secrets and ConfigMaps
 
 ## Development
