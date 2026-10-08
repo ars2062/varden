@@ -65,7 +65,7 @@ export const ChangeDiff = (props: ChangeDiffProps) => {
   return (
     <Paper withBorder p="sm">
       <Group wrap="nowrap" align="flex-start">
-        <Badge color={draftColors[change.type]} variant="light" w={72}>
+        <Badge color={draftColors[change.type]} variant="light" w={88}>
           {change.type}
         </Badge>
         <Group gap={6} w={260} wrap="nowrap">
