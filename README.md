@@ -37,9 +37,27 @@ And GitLab keeps no history of variables: one wrong save is gone for good.
 
 ## Screenshots
 
-<!-- Planned shots (dark mode, 1280×800, demo data only): matrix view, editor drawer with the .env Entries tab, scope compare, review, history. Save as docs/images/*.png. -->
+All screenshots use demo data.
 
-_Screenshots are coming. Until then, `pnpm tauri dev` shows the real thing._
+**Matrix:** every key in every scope, with inherited and missing values marked.
+
+![Matrix view](docs/images/matrix.png)
+
+**`.env` file variables:** a file variable edited entry by entry.
+
+![Editor drawer with the .env Entries tab](docs/images/editor-dotenv.png)
+
+**Scope compare:** what differs between two scopes, with copy and clone.
+
+![Scope compare](docs/images/scope-compare.png)
+
+**History:** snapshots taken before each apply. Restores are queued as drafts.
+
+![History view](docs/images/history.png)
+
+**Review:** every pending change before it reaches GitLab.
+
+![Review](docs/images/review.png)
 
 ## How it works
 
