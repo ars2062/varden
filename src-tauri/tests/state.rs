@@ -4,7 +4,7 @@ use varden_lib::connections::ConnectionStore;
 use varden_lib::error::Error;
 use varden_lib::model::{Change, ChangeResult, Flags, Variable, VariableKind};
 use varden_lib::secrets::{MemoryStore, SecretStore};
-use varden_lib::snapshots::{EntryState, SnapshotStore, snapshot_key};
+use varden_lib::snapshots::{EntryState, SnapshotEntry, SnapshotStore, snapshot_key};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -293,4 +293,64 @@ async fn empty_apply_takes_no_snapshot() {
     );
     let key = snapshot_key(&*f.state.secrets).unwrap();
     assert!(f.state.snapshots.list(&key, &c.id, 7).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn listing_snapshots_creates_no_key() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    assert!(f.state.list_snapshots(&c.id, 7).unwrap().is_empty());
+    assert!(matches!(
+        f.state.secrets.get("snapshot-key"),
+        Err(Error::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn restore_from_the_oldest_kept_snapshot_survives_retention() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let c = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    let key = snapshot_key(&*f.state.secrets).unwrap();
+    let entry = SnapshotEntry {
+        key: "API_URL".into(),
+        scope: "*".into(),
+        state: EntryState::Present {
+            kind: VariableKind::Env,
+            flags: Flags::default(),
+            value: "https://old.example.test".into(),
+        },
+    };
+    let oldest = f
+        .state
+        .snapshots
+        .save_at(1, &key, &c.id, 7, vec![entry])
+        .unwrap();
+    for i in 1..50 {
+        f.state
+            .snapshots
+            .save_at(1_000 + i, &key, &c.id, 7, vec![])
+            .unwrap();
+    }
+    let current = f.state.list_variables(&c.id, 7).await.unwrap();
+    let restore = Change::Restore {
+        snapshot_id: oldest.id,
+        key: "API_URL".into(),
+        scope: "*".into(),
+        base_version: Some(current[0].version.clone()),
+    };
+    assert_eq!(
+        f.state.apply_changes(&c.id, 7, &[restore]).await.unwrap(),
+        [ChangeResult::Applied]
+    );
+    assert_eq!(f.state.snapshots.list(&key, &c.id, 7).unwrap().len(), 50);
 }

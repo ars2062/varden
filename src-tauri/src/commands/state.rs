@@ -5,7 +5,9 @@ use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
 use crate::model::{Change, ChangeResult, VariableMeta};
 use crate::secrets::SecretStore;
-use crate::snapshots::{ProjectSnapshots, SnapshotStore, SnapshotSummary, snapshot_key};
+use crate::snapshots::{
+    ProjectSnapshots, SnapshotStore, SnapshotSummary, snapshot_key, stored_snapshot_key,
+};
 
 /// Everything commands need; held in Tauri managed state.
 pub struct AppState {
@@ -80,7 +82,8 @@ impl AppState {
         Ok(var.value)
     }
 
-    /// Snapshots every target, then applies. Fails before any write when the snapshot can't be
+    /// Snapshots every target, then applies, then prunes old snapshots (never the new one, and
+    /// only after restores have read theirs). Fails before any write when the snapshot can't be
     /// taken or saved. An empty batch takes no snapshot.
     pub async fn apply_changes(
         &self,
@@ -95,7 +98,8 @@ impl AppState {
         let collection = project_id.to_string();
         let key = snapshot_key(self.secrets.as_ref())?;
         let entries = capture(&gitlab, &collection, changes).await?;
-        self.snapshots
+        let snapshot = self
+            .snapshots
             .save(&key, connection_id, project_id, entries)?;
         let source = ProjectSnapshots {
             store: &self.snapshots,
@@ -103,7 +107,11 @@ impl AppState {
             connection_id,
             project_id,
         };
-        Ok(apply(&gitlab, &collection, &source, changes).await)
+        let results = apply(&gitlab, &collection, &source, changes).await;
+        let _ = self
+            .snapshots
+            .prune(connection_id, project_id, &snapshot.id);
+        Ok(results)
     }
 
     /// The project's snapshots, newest first, without values.
@@ -112,8 +120,10 @@ impl AppState {
         connection_id: &str,
         project_id: u32,
     ) -> Result<Vec<SnapshotSummary>, Error> {
-        let key = snapshot_key(self.secrets.as_ref())?;
-        self.snapshots.list(&key, connection_id, project_id)
+        match stored_snapshot_key(self.secrets.as_ref())? {
+            Some(key) => self.snapshots.list(&key, connection_id, project_id),
+            None => Ok(Vec::new()),
+        }
     }
 
     fn gitlab(&self, connection_id: &str) -> Result<GitLab, Error> {

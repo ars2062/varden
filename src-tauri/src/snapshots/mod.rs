@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -148,7 +149,7 @@ impl SnapshotStore {
         Self { dir }
     }
 
-    /// Seals and writes a new snapshot, then deletes all but the newest [`RETENTION`].
+    /// Seals and writes a new snapshot. Retention is applied separately by [`Self::prune`].
     pub fn save(
         &self,
         key: &[u8; 32],
@@ -163,7 +164,8 @@ impl SnapshotStore {
         self.save_at(now, key, connection_id, project_id, entries)
     }
 
-    fn save_at(
+    /// [`Self::save`] with an explicit timestamp.
+    pub fn save_at(
         &self,
         taken_at_ms: u64,
         key: &[u8; 32],
@@ -204,10 +206,17 @@ impl SnapshotStore {
                 let _ = fs::remove_file(&path);
                 internal(e)
             })?;
-        for (_, stale) in self.files(&dir)?.into_iter().skip(RETENTION) {
-            let _ = fs::remove_file(stale);
-        }
         Ok(snapshot)
+    }
+
+    /// Deletes all but the newest [`RETENTION`] snapshots of the project, never `keep`.
+    pub fn prune(&self, connection_id: &str, project_id: u32, keep: &str) -> Result<(), Error> {
+        let dir = self.project_dir(connection_id, project_id)?;
+        let stale = self.files(&dir)?.into_iter().skip(RETENTION);
+        for (_, path) in stale.filter(|(id, _)| id != keep) {
+            let _ = fs::remove_file(path);
+        }
+        Ok(())
     }
 
     /// Summaries of the project's snapshots, newest first. Files that can't be read or
@@ -264,7 +273,8 @@ impl SnapshotStore {
                 },
             )
             .map_err(|_| Error::Internal("snapshot can't be decrypted".into()))?;
-        let snapshot: Snapshot = serde_json::from_slice(&json).map_err(internal)?;
+        let snapshot: Snapshot = serde_json::from_slice(&json)
+            .map_err(|_| Error::Internal("snapshot can't be parsed".into()))?;
         if snapshot.id != id {
             return Err(Error::Internal("snapshot id mismatch".into()));
         }
@@ -314,18 +324,29 @@ fn parse_id(id: &str) -> Option<(u64, String)> {
 
 /// The snapshot encryption key, stored hex-encoded under `snapshot-key`; generated only when
 /// the store has no such entry, so an unreadable keychain never replaces an existing key.
+/// First use is serialized so concurrent callers can't each store a different key.
 ///
 /// @throws Keychain when the store can't be read or written
-pub fn snapshot_key(secrets: &dyn SecretStore) -> Result<[u8; 32], Error> {
+/// The snapshot key if one was stored, without creating it.
+///
+/// @throws Keychain when the store can't be read or the stored key is malformed
+pub fn stored_snapshot_key(secrets: &dyn SecretStore) -> Result<Option<[u8; 32]>, Error> {
     match secrets.get(KEY_ID) {
-        Ok(stored) => {
-            return hex::decode(stored.trim())
-                .ok()
-                .and_then(|bytes| bytes.try_into().ok())
-                .ok_or_else(|| Error::Keychain("stored snapshot key is malformed".into()));
-        }
-        Err(Error::NotFound(_)) => {}
-        Err(e) => return Err(e),
+        Ok(stored) => hex::decode(stored.trim())
+            .ok()
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(Some)
+            .ok_or_else(|| Error::Keychain("stored snapshot key is malformed".into())),
+        Err(Error::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+pub fn snapshot_key(secrets: &dyn SecretStore) -> Result<[u8; 32], Error> {
+    static FIRST_USE: Mutex<()> = Mutex::new(());
+    let _guard = FIRST_USE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(key) = stored_snapshot_key(secrets)? {
+        return Ok(key);
     }
     let mut key = [0u8; 32];
     getrandom::fill(&mut key).map_err(internal)?;
@@ -459,10 +480,85 @@ mod tests {
         let saved: Vec<_> = (0..52)
             .map(|i| store.save_at(1_000 + i, &KEY, "demo", 7, vec![]).unwrap())
             .collect();
+        assert_eq!(files(&dir).len(), 52);
+        store.prune("demo", 7, &saved[51].id).unwrap();
         assert_eq!(files(&dir).len(), RETENTION);
         assert!(store.load(&KEY, "demo", 7, &saved[0].id).is_err());
         assert!(store.load(&KEY, "demo", 7, &saved[1].id).is_err());
         assert!(store.load(&KEY, "demo", 7, &saved[2].id).is_ok());
+    }
+
+    #[test]
+    fn prune_never_deletes_the_kept_snapshot() {
+        let (store, _dir) = store();
+        let kept = store.save_at(1, &KEY, "demo", 7, vec![]).unwrap();
+        for i in 0..RETENTION as u64 {
+            store.save_at(1_000 + i, &KEY, "demo", 7, vec![]).unwrap();
+        }
+        store.prune("demo", 7, &kept.id).unwrap();
+        assert!(store.load(&KEY, "demo", 7, &kept.id).is_ok());
+        assert_eq!(store.list(&KEY, "demo", 7).unwrap().len(), RETENTION + 1);
+    }
+
+    #[test]
+    fn parse_errors_do_not_echo_contents() {
+        let (store, dir) = store();
+        let id = "1700000000000-deadbeef";
+        let json = format!(r#"{{"id":"{id}","takenAtMs":"{DEMO}","entries":[]}}"#);
+        let nonce = [1u8; NONCE_LEN];
+        let sealed = cipher(&KEY)
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: json.as_bytes(),
+                    aad: aad("demo", 7).as_bytes(),
+                },
+            )
+            .unwrap();
+        let project = dir.path().join("demo").join("7");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join(format!("{id}.vsnap")),
+            [&nonce[..], &sealed].concat(),
+        )
+        .unwrap();
+        let err = store.load(&KEY, "demo", 7, id).unwrap_err();
+        assert!(!err.to_string().contains("example.test"), "{err}");
+    }
+
+    struct Slow(crate::secrets::MemoryStore);
+
+    impl SecretStore for Slow {
+        fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+            self.0.set(id, secret)
+        }
+        fn get(&self, id: &str) -> Result<String, Error> {
+            let got = self.0.get(id);
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            got
+        }
+        fn delete(&self, id: &str) -> Result<(), Error> {
+            self.0.delete(id)
+        }
+    }
+
+    #[test]
+    fn concurrent_first_use_agrees_on_one_key() {
+        let secrets = Slow(crate::secrets::MemoryStore::default());
+        let (a, b) = std::thread::scope(|scope| {
+            let a = scope.spawn(|| snapshot_key(&secrets).unwrap());
+            let b = scope.spawn(|| snapshot_key(&secrets).unwrap());
+            (a.join().unwrap(), b.join().unwrap())
+        });
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn stored_key_is_none_before_first_use() {
+        let secrets = crate::secrets::MemoryStore::default();
+        assert_eq!(stored_snapshot_key(&secrets).unwrap(), None);
+        let key = snapshot_key(&secrets).unwrap();
+        assert_eq!(stored_snapshot_key(&secrets).unwrap(), Some(key));
     }
 
     #[test]
