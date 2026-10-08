@@ -1,50 +1,99 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="128" height="128" alt="Varden icon">
+
 # Varden
 
-**A GitLab CI/CD variable manager for people who have too many environments.**
+**A desktop GitLab CI/CD variable manager for projects with too many environments.**
 
-GitLab stores every variable as a `key` + `environment_scope` pair and shows them as one long list. Once a project has `develop`, `stage` and `main` scopes, plus file variables that are really whole `.env` files, that list stops being manageable. Varden gives you better views of the same data and lets you review every change before it's saved.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platforms](<https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Android%20(planned)-lightgrey>)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-core-B7410E?logo=rust&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-> 🚧 Early development. See the roadmap below.
+</div>
 
-<!-- screenshot / demo gif goes here -->
+## Why
+
+GitLab stores every CI/CD variable as a `key` + `environment_scope` pair and shows them as one flat list.
+Once a project has `develop`, `stage` and `main` scopes, plus file variables that are really whole `.env` files, that list stops being manageable.
+And GitLab keeps no history of variables: one wrong save is gone for good.
 
 ## Features
 
-- **Matrix view:** keys × scopes in one grid. Missing and inherited (`*`) values are visible at a glance, and you can edit one key in every scope at once.
-- **Scope view:** see exactly what a pipeline in `develop` will receive.
-- **List and single-variable views:** search, filter by type, protected, masked or raw.
-- **Structured file variables:** edit `.env`-format file variables line by line and compare their entries across scopes.
-- **Review before apply:** changes are drafted, shown as a diff, and checked for conflicting edits before anything is written.
-- **Validation:** masking rules, key format, and unescaped `$` warnings.
-- **Local history:** encrypted snapshots before every apply, with restore, since GitLab keeps none.
-- **Secure by default:** tokens live in the macOS Keychain, Secret Service on Linux, or the Android Keystore. Values stay hidden until you reveal them.
-- **Self-hosted friendly:** custom CA certificates, multiple instances.
+| Feature               | What it does                                                                                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Matrix view           | Keys × scopes in one grid. Missing values and values inherited from `*` are visible at a glance.                                                                        |
+| List and scope views  | Search and filter the flat list, or see exactly what a pipeline in one scope receives.                                                                                  |
+| `.env` file variables | Edit file variables in `.env` format entry by entry, and compare their entries across scopes.                                                                           |
+| Scope compare         | Diff two scopes side by side, copy single keys or clone one scope into another. Copied values are read by the core at apply time.                                       |
+| Review before apply   | Every edit is a draft. Review shows the diff, and apply checks each change against the server so a concurrent edit becomes a conflict instead of being overwritten.     |
+| Validation            | Key format, GitLab's masking rules, and a warning for unescaped `$` in non-raw values.                                                                                  |
+| Snapshots and History | Before every apply, the current state of each target is saved in an encrypted local snapshot (newest 50 per project). History lists them and queues restores as drafts. |
+| Quick search          | `⌘K` jumps to any variable.                                                                                                                                             |
+| Safe quit             | Quitting with unsaved drafts asks first.                                                                                                                                |
+| Self-hosted friendly  | Several GitLab instances, each with an optional custom CA certificate.                                                                                                  |
 
-## Platforms
+## Screenshots
 
-macOS · Linux · Android
+<!-- Planned shots (dark mode, 1280×800, demo data only): matrix view, editor drawer with the .env Entries tab, scope compare, review, history. Save as docs/images/*.png. -->
 
-## Tech
+_Screenshots are coming. Until then, `pnpm tauri dev` shows the real thing._
 
-- [Tauri 2](https://v2.tauri.app/): one codebase for desktop and mobile
-- **Rust core:** GitLab API client, secret storage, encrypted snapshots, behind a provider-neutral backend trait
-- **React + TypeScript UI** (Vite, TanStack Query)
-- GitHub Actions for builds and releases
+## How it works
 
-The core is provider-neutral on purpose: the planned Kubernetes backend (Secrets and ConfigMaps, with namespace as scope) reuses the same views.
+```mermaid
+flowchart LR
+  UI["React UI<br/>(Mantine, TanStack Query)"] -- "typed commands<br/>(tauri-specta)" --> CMD["Tauri commands"]
+  CMD --> CORE["Rust core<br/>validate · conflict check · apply"]
+  CORE -- "REST /api/v4" --> GL[("GitLab")]
+  CORE <--> KC[["OS keychain<br/>tokens + snapshot key"]]
+  CORE <--> SNAP[["Encrypted snapshots<br/>XChaCha20-Poly1305"]]
+```
+
+The UI only talks to the core through typed Tauri commands generated from the Rust types.
+The core owns everything sensitive: it calls the GitLab API, keeps tokens in the macOS Keychain or Linux Secret Service, and writes snapshots sealed with a key that also lives in the keychain.
+
+> **Values never reach the UI unless you reveal them.** Listing returns metadata and a keyed fingerprint only. A value crosses to the UI only through an explicit reveal, copies and restores are resolved inside the core, and values are never logged, put in URLs or written to disk unencrypted.
+
+## Install / build from source
+
+There are no prebuilt releases yet.
+
+**Prerequisites:** Node 24, pnpm 11, Rust stable, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm tauri dev
+```
+
+```bash
+pnpm tauri build
+```
+
+## Usage
+
+1. Create a GitLab personal access token with the **`api`** scope. Managing project variables needs the **Maintainer** role on the project.
+2. Add a connection (instance URL, token, optional CA certificate). The token is checked against the instance before it is saved to the keychain.
+3. Pick a project, edit in any view, then open **Review** and apply.
+4. If an apply went wrong, open **History**, restore the entries you need and apply again. Hidden variables are recorded as hidden: GitLab never returns their values, so they can't be restored.
 
 ## Roadmap
 
-- [x] v0.1: connections, list, matrix and scope views, edit, review and apply
-- [x] v0.2: `.env` file-variable editor, compare and clone scopes, validation
+- [x] v0.1: connections, list, matrix and scope views, editing, review and apply
+- [x] v0.2: `.env` file-variable editor, scope compare and clone, validation
 - [x] v0.3: encrypted snapshots before every apply, History view, restore through drafts
-- [ ] Android build with biometric unlock, `.env` import/export, group variables
-- [ ] Required-variables contract file, run pipeline
-- [ ] Kubernetes Secrets and ConfigMaps
+- [ ] Android build with biometric unlock
+- [ ] Group-level variables
+- [ ] Kubernetes Secrets and ConfigMaps (namespace as scope) on the same provider-neutral core
 
-## Development
+## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and workflow, and [AGENTS.md](AGENTS.md) for the conventions index.
 
 ## License
 
