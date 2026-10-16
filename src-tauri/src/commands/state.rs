@@ -1,9 +1,9 @@
 use crate::apply::{apply, capture};
 use crate::backend::Backend;
-use crate::backend::gitlab::{GitLab, ProjectRef};
+use crate::backend::gitlab::GitLab;
 use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
-use crate::model::{Change, ChangeResult, VariableMeta};
+use crate::model::{Change, ChangeResult, Collection, CollectionRef, VariableMeta};
 use crate::secrets::SecretStore;
 use crate::snapshots::{
     ProjectSnapshots, SnapshotStore, SnapshotSummary, snapshot_key, stored_snapshot_key,
@@ -52,7 +52,7 @@ impl AppState {
         &self,
         connection_id: &str,
         query: &str,
-    ) -> Result<Vec<ProjectRef>, Error> {
+    ) -> Result<Vec<CollectionRef>, Error> {
         self.gitlab(connection_id)?.search_projects(query).await
     }
 
@@ -63,7 +63,7 @@ impl AppState {
     ) -> Result<Vec<VariableMeta>, Error> {
         let vars = self
             .gitlab(connection_id)?
-            .list(&project_id.to_string())
+            .list(&Collection::Project { id: project_id })
             .await?;
         Ok(vars.into_iter().map(|v| v.meta).collect())
     }
@@ -77,7 +77,7 @@ impl AppState {
     ) -> Result<Option<String>, Error> {
         let var = self
             .gitlab(connection_id)?
-            .get(&project_id.to_string(), key, scope)
+            .get(&Collection::Project { id: project_id }, key, scope)
             .await?;
         Ok(var.value)
     }
@@ -95,7 +95,7 @@ impl AppState {
             return Ok(Vec::new());
         }
         let gitlab = self.gitlab(connection_id)?;
-        let collection = project_id.to_string();
+        let collection = Collection::Project { id: project_id };
         let key = snapshot_key(self.secrets.as_ref())?;
         let entries = capture(&gitlab, &collection, changes).await?;
         let snapshot = self

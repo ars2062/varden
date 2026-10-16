@@ -33,11 +33,11 @@ export const ProjectSearch = (props: ProjectSearchProps) => {
         <Paper withBorder p={4}>
           {projects.data.map((project) => (
             <NavLink
-              key={project.id}
+              key={project.collection.id}
               component={Link}
-              to={`/c/${connectionId}/p/${project.id}/matrix?path=${encodeURIComponent(project.pathWithNamespace)}`}
-              label={project.pathWithNamespace.split('/').pop()}
-              description={project.pathWithNamespace}
+              to={`/c/${connectionId}/p/${project.collection.id}/matrix?path=${encodeURIComponent(project.path)}`}
+              label={project.path.split('/').pop()}
+              description={project.path}
               leftSection={<IconFolder size={18} />}
             />
           ))}

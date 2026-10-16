@@ -1,11 +1,10 @@
 use tauri::{AppHandle, State};
 
 use super::AppState;
-use crate::backend::gitlab::ProjectRef;
 use crate::connections::Connection;
 use crate::error::Error;
 use crate::exit_guard::ExitGuard;
-use crate::model::{Change, ChangeResult, Issue, Variable, VariableMeta, validate};
+use crate::model::{Change, ChangeResult, CollectionRef, Issue, Variable, VariableMeta, validate};
 use crate::snapshots::SnapshotSummary;
 
 #[tauri::command]
@@ -38,7 +37,7 @@ pub async fn search_projects(
     state: State<'_, AppState>,
     connection_id: String,
     query: String,
-) -> Result<Vec<ProjectRef>, Error> {
+) -> Result<Vec<CollectionRef>, Error> {
     state.search_projects(&connection_id, &query).await
 }
 

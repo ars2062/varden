@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use super::ProjectRef;
-use crate::model::{Flags, Variable, VariableKind};
+use crate::model::{Collection, CollectionRef, Flags, Variable, VariableKind};
 
 #[derive(Deserialize)]
 pub struct GitLabVariable {
     key: String,
     value: Option<String>,
     variable_type: String,
+    #[serde(default = "all_scopes")]
     environment_scope: String,
     #[serde(default)]
     protected: bool,
@@ -83,11 +83,31 @@ pub struct Project {
     path_with_namespace: String,
 }
 
-impl From<Project> for ProjectRef {
+impl From<Project> for CollectionRef {
     fn from(p: Project) -> Self {
         Self {
-            id: p.id,
-            path_with_namespace: p.path_with_namespace,
+            collection: Collection::Project { id: p.id },
+            path: p.path_with_namespace,
         }
     }
+}
+
+#[derive(Deserialize)]
+pub struct Group {
+    id: u32,
+    full_path: String,
+}
+
+impl From<Group> for CollectionRef {
+    fn from(g: Group) -> Self {
+        Self {
+            collection: Collection::Group { id: g.id },
+            path: g.full_path,
+        }
+    }
+}
+
+/// GitLab omits `environment_scope` where scopes don't apply; that means every environment.
+fn all_scopes() -> String {
+    "*".into()
 }

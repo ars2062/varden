@@ -8,7 +8,7 @@ export const commands = {
 	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<Connection[]>("list_connections", undefined, options),
 	addConnection: (name: string, baseUrl: string, token: string, caPem: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Connection>("add_connection", { name, baseUrl, token, caPem }, options),
 	removeConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_connection", { id }, options),
-	searchProjects: (connectionId: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectRef[]>("search_projects", { connectionId, query }, options),
+	searchProjects: (connectionId: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<CollectionRef[]>("search_projects", { connectionId, query }, options),
 	listVariables: (connectionId: string, projectId: number, options?: InvokeOptions) => __TAURI_INVOKE<VariableMeta[]>("list_variables", { connectionId, projectId }, options),
 	revealVariable: (connectionId: string, projectId: number, key: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reveal_variable", { connectionId, projectId, key, scope }, options),
 	validateVariable: (variable: Variable, options?: InvokeOptions) => __TAURI_INVOKE<Issue[]>("validate_variable", { variable }, options),
@@ -39,6 +39,15 @@ export type ChangeResult = { type: "applied" } |
 /**  The server state no longer matches the change's base; `None` when the variable is gone. */
 { type: "conflict"; currentVersion: string | null } | { type: "invalid"; issues: Issue[] } | { type: "failed"; error: Error };
 
+/**  A container of variables: a GitLab project or group. */
+export type Collection = { kind: "project"; id: number } | { kind: "group"; id: number };
+
+/**  A collection found by search, with its full path for display. */
+export type CollectionRef = {
+	collection: Collection,
+	path: string,
+};
+
 /**  A saved GitLab instance. The token lives in the [`crate::secrets::SecretStore`], never here. */
 export type Connection = {
 	id: string,
@@ -67,11 +76,6 @@ export type Issue = {
 };
 
 export type Level = "Error" | "Warning";
-
-export type ProjectRef = {
-	id: number,
-	pathWithNamespace: string,
-};
 
 /**  A snapshot entry safe to send to the UI. */
 export type SnapshotEntryMeta = {

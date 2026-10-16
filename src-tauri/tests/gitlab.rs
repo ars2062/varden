@@ -2,11 +2,13 @@ use serde_json::{Value, json};
 use varden_lib::backend::Backend;
 use varden_lib::backend::gitlab::GitLab;
 use varden_lib::error::Error;
-use varden_lib::model::{Flags, Variable, VariableKind};
+use varden_lib::model::{Collection, CollectionRef, Flags, Variable, VariableKind};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const VARS: &str = "/api/v4/projects/1/variables";
+const P1: Collection = Collection::Project { id: 1 };
+const G12: Collection = Collection::Group { id: 12 };
 
 fn gitlab_var(key: &str, scope: &str, value: Option<&str>) -> Value {
     json!({
@@ -67,7 +69,7 @@ async fn list_follows_pagination() {
         .mount(&server)
         .await;
 
-    let vars = client(&server).list("1").await.unwrap();
+    let vars = client(&server).list(&P1).await.unwrap();
 
     assert_eq!(vars.len(), 105);
     assert_eq!(vars[0].meta.kind, VariableKind::Env);
@@ -89,7 +91,7 @@ async fn update_targets_one_scope() {
         .mount(&server)
         .await;
 
-    client(&server).update("1", &demo(Some("x"))).await.unwrap();
+    client(&server).update(&P1, &demo(Some("x"))).await.unwrap();
 }
 
 #[tokio::test]
@@ -104,7 +106,7 @@ async fn delete_targets_one_scope() {
         .await;
 
     client(&server)
-        .delete("1", "API_URL", "develop")
+        .delete(&P1, "API_URL", "develop")
         .await
         .unwrap();
 }
@@ -125,7 +127,7 @@ async fn get_targets_one_scope() {
         .await;
 
     let var = client(&server)
-        .get("1", "API_URL", "develop")
+        .get(&P1, "API_URL", "develop")
         .await
         .unwrap();
     assert_eq!(var.meta.scope, "develop");
@@ -145,7 +147,7 @@ async fn create_sends_scope_and_flags_in_body() {
         .mount(&server)
         .await;
 
-    client(&server).create("1", &demo(Some("x"))).await.unwrap();
+    client(&server).create(&P1, &demo(Some("x"))).await.unwrap();
 
     let body: Value = server.received_requests().await.unwrap()[0]
         .body_json()
@@ -167,7 +169,7 @@ async fn hidden_value_is_none() {
         .mount(&server)
         .await;
 
-    let vars = client(&server).list("1").await.unwrap();
+    let vars = client(&server).list(&P1).await.unwrap();
 
     assert_eq!(vars[0].value, None);
     assert!(vars[0].meta.flags.hidden);
@@ -183,7 +185,7 @@ async fn update_without_value_omits_field() {
         .mount(&server)
         .await;
 
-    client(&server).update("1", &demo(None)).await.unwrap();
+    client(&server).update(&P1, &demo(None)).await.unwrap();
 
     let requests: Vec<Request> = server.received_requests().await.unwrap();
     let body: Value = requests[0].body_json().unwrap();
@@ -201,7 +203,7 @@ async fn key_is_path_encoded() {
         .await;
 
     client(&server)
-        .delete("1", "A_B", "review/*")
+        .delete(&P1, "A_B", "review/*")
         .await
         .unwrap();
 
@@ -225,7 +227,7 @@ async fn unauthorized_maps_to_error() {
         .mount(&server)
         .await;
 
-    let err = client(&server).list("1").await.unwrap_err();
+    let err = client(&server).list(&P1).await.unwrap_err();
     assert!(matches!(err, Error::Unauthorized(_)), "{err:?}");
 }
 
@@ -238,7 +240,7 @@ async fn conflict_maps_to_error() {
         .await;
 
     let err = client(&server)
-        .create("1", &demo(Some("x")))
+        .create(&P1, &demo(Some("x")))
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Conflict(_)), "{err:?}");
@@ -256,7 +258,7 @@ async fn error_message_never_contains_value() {
         .await;
 
     let err = client(&server)
-        .create("1", &demo(Some("super-secret-value")))
+        .create(&P1, &demo(Some("super-secret-value")))
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Validation(_)), "{err:?}");
@@ -266,7 +268,7 @@ async fn error_message_never_contains_value() {
 #[tokio::test]
 async fn network_error_maps_to_error() {
     let gitlab = GitLab::new("http://127.0.0.1:1", "glpat-demo".into(), None).unwrap();
-    let err = gitlab.list("1").await.unwrap_err();
+    let err = gitlab.list(&P1).await.unwrap_err();
     let Error::Network(message) = &err else {
         panic!("{err:?}")
     };
@@ -299,8 +301,105 @@ async fn search_projects_lists_memberships() {
         .await;
 
     let projects = client(&server).search_projects("web").await.unwrap();
-    assert_eq!(projects[0].id, 7);
-    assert_eq!(projects[0].path_with_namespace, "demo/web");
+    assert_eq!(
+        projects,
+        [CollectionRef {
+            collection: Collection::Project { id: 7 },
+            path: "demo/web".into(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn search_groups_lists_member_groups() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v4/groups"))
+        .and(query_param("search", "web"))
+        .and(query_param("min_access_level", "10"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "id": 12, "full_path": "demo/platform" }
+        ])))
+        .mount(&server)
+        .await;
+
+    let groups = client(&server).search_groups("web").await.unwrap();
+    assert_eq!(
+        groups,
+        [CollectionRef {
+            collection: G12,
+            path: "demo/platform".into(),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn group_list_uses_group_path() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v4/groups/12/variables"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([gitlab_var(
+            "API_URL",
+            "*",
+            Some("x")
+        )])))
+        .mount(&server)
+        .await;
+
+    let vars = client(&server).list(&G12).await.unwrap();
+    assert_eq!(vars[0].meta.key, "API_URL");
+}
+
+#[tokio::test]
+async fn group_update_targets_one_scope() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/api/v4/groups/12/variables/API_URL"))
+        .and(query_param("filter[environment_scope]", "develop"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    client(&server)
+        .update(&G12, &demo(Some("x")))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn get_rejects_other_scope() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("{VARS}/API_URL")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(gitlab_var(
+            "API_URL",
+            "*",
+            Some("x"),
+        )))
+        .mount(&server)
+        .await;
+
+    let err = client(&server)
+        .get(&P1, "API_URL", "main")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn missing_scope_reads_as_star() {
+    let server = MockServer::start().await;
+    let mut body = gitlab_var("API_URL", "*", Some("x"));
+    body.as_object_mut().unwrap().remove("environment_scope");
+    Mock::given(method("GET"))
+        .and(path(format!("{VARS}/API_URL")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+
+    let var = client(&server).get(&P1, "API_URL", "*").await.unwrap();
+    assert_eq!(var.meta.scope, "*");
 }
 
 #[test]

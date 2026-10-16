@@ -2,23 +2,13 @@ mod dto;
 
 use std::time::Duration;
 
-use async_trait::async_trait;
-use reqwest::{Method, RequestBuilder, Response, StatusCode, Url};
-use serde::{Deserialize, Serialize};
-use specta::Type;
-
 use super::Backend;
 use crate::error::Error;
-use crate::model::Variable;
+use crate::model::{Collection, CollectionRef, Variable};
+use async_trait::async_trait;
+use reqwest::{Method, RequestBuilder, Response, StatusCode, Url};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectRef {
-    pub id: u32,
-    pub path_with_namespace: String,
-}
-
-/// GitLab REST API v4 client for project CI/CD variables.
+/// GitLab REST API v4 client for project and group CI/CD variables.
 pub struct GitLab {
     base_url: String,
     token: String,
@@ -70,7 +60,7 @@ impl GitLab {
     }
 
     /// Searches projects the token is a member of.
-    pub async fn search_projects(&self, query: &str) -> Result<Vec<ProjectRef>, Error> {
+    pub async fn search_projects(&self, query: &str) -> Result<Vec<CollectionRef>, Error> {
         let req = self.request(Method::GET, &["projects"]).query(&[
             ("membership", "true"),
             ("simple", "true"),
@@ -80,6 +70,17 @@ impl GitLab {
         let projects: Vec<dto::Project> =
             self.send(req, None).await?.json().await.map_err(decode)?;
         Ok(projects.into_iter().map(Into::into).collect())
+    }
+
+    /// Searches groups the token is a member of, with any role.
+    pub async fn search_groups(&self, query: &str) -> Result<Vec<CollectionRef>, Error> {
+        let req = self.request(Method::GET, &["groups"]).query(&[
+            ("min_access_level", "10"),
+            ("per_page", "50"),
+            ("search", query),
+        ]);
+        let groups: Vec<dto::Group> = self.send(req, None).await?.json().await.map_err(decode)?;
+        Ok(groups.into_iter().map(Into::into).collect())
     }
 
     fn url(&self, segments: &[&str]) -> Url {
@@ -96,8 +97,31 @@ impl GitLab {
             .header("PRIVATE-TOKEN", &self.token)
     }
 
-    fn variable(&self, method: Method, project: &str, key: &str, scope: &str) -> RequestBuilder {
-        self.request(method, &["projects", project, "variables", key])
+    /// Requests `<projects|groups>/<id>/variables[/<key>]`.
+    fn variables(
+        &self,
+        method: Method,
+        collection: &Collection,
+        key: Option<&str>,
+    ) -> RequestBuilder {
+        let (kind, id) = match collection {
+            Collection::Project { id } => ("projects", id),
+            Collection::Group { id } => ("groups", id),
+        };
+        let id = id.to_string();
+        let mut segments = vec![kind, id.as_str(), "variables"];
+        segments.extend(key);
+        self.request(method, &segments)
+    }
+
+    fn variable(
+        &self,
+        method: Method,
+        collection: &Collection,
+        key: &str,
+        scope: &str,
+    ) -> RequestBuilder {
+        self.variables(method, collection, Some(key))
             .query(&[("filter[environment_scope]", scope)])
     }
 
@@ -155,12 +179,12 @@ fn decode(e: reqwest::Error) -> Error {
 
 #[async_trait]
 impl Backend for GitLab {
-    async fn list(&self, collection: &str) -> Result<Vec<Variable>, Error> {
+    async fn list(&self, collection: &Collection) -> Result<Vec<Variable>, Error> {
         let mut vars = Vec::new();
         let mut page = "1".to_owned();
         loop {
             let req = self
-                .request(Method::GET, &["projects", collection, "variables"])
+                .variables(Method::GET, collection, None)
                 .query(&[("per_page", "100"), ("page", page.as_str())]);
             let res = self.send(req, None).await?;
             let next = res
@@ -178,27 +202,41 @@ impl Backend for GitLab {
         }
     }
 
-    async fn get(&self, collection: &str, key: &str, scope: &str) -> Result<Variable, Error> {
+    async fn get(
+        &self,
+        collection: &Collection,
+        key: &str,
+        scope: &str,
+    ) -> Result<Variable, Error> {
         let req = self.variable(Method::GET, collection, key, scope);
-        let var: dto::GitLabVariable = self.send(req, None).await?.json().await.map_err(decode)?;
-        Ok(var.into())
+        let var: Variable = self
+            .send(req, None)
+            .await?
+            .json::<dto::GitLabVariable>()
+            .await
+            .map_err(decode)?
+            .into();
+        if var.meta.scope != scope {
+            return Err(Error::NotFound(format!("{key} in {scope}")));
+        }
+        Ok(var)
     }
 
-    async fn create(&self, collection: &str, var: &Variable) -> Result<(), Error> {
+    async fn create(&self, collection: &Collection, var: &Variable) -> Result<(), Error> {
         let req = self
-            .request(Method::POST, &["projects", collection, "variables"])
+            .variables(Method::POST, collection, None)
             .json(&dto::VariableBody::new(var, true));
         self.send(req, var.value.as_deref()).await.map(drop)
     }
 
-    async fn update(&self, collection: &str, var: &Variable) -> Result<(), Error> {
+    async fn update(&self, collection: &Collection, var: &Variable) -> Result<(), Error> {
         let req = self
             .variable(Method::PUT, collection, &var.meta.key, &var.meta.scope)
             .json(&dto::VariableBody::new(var, false));
         self.send(req, var.value.as_deref()).await.map(drop)
     }
 
-    async fn delete(&self, collection: &str, key: &str, scope: &str) -> Result<(), Error> {
+    async fn delete(&self, collection: &Collection, key: &str, scope: &str) -> Result<(), Error> {
         let req = self.variable(Method::DELETE, collection, key, scope);
         self.send(req, None).await.map(drop)
     }

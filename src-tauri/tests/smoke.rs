@@ -30,17 +30,16 @@ async fn read_only_smoke() {
     let projects = gitlab.search_projects(name).await.expect("search_projects");
     let project = projects
         .iter()
-        .find(|p| p.path_with_namespace == project_path)
+        .find(|p| p.path == project_path)
         .unwrap_or_else(|| {
             panic!(
                 "{project_path} not in search results ({} found)",
                 projects.len()
             )
         });
-    println!("project id {}", project.id);
-    let id = project.id.to_string();
+    println!("project {:?}", project.collection);
 
-    let vars = gitlab.list(&id).await.expect("list");
+    let vars = gitlab.list(&project.collection).await.expect("list");
     let metas: Vec<_> = vars.iter().map(|v| v.meta.clone()).collect();
     let scopes: BTreeSet<_> = metas.iter().map(|m| m.scope.as_str()).collect();
     let mut per_key: BTreeMap<&str, usize> = BTreeMap::new();
@@ -89,7 +88,7 @@ async fn read_only_smoke() {
         return;
     };
     let single = gitlab
-        .get(&id, &multi.key, &multi.scope)
+        .get(&project.collection, &multi.key, &multi.scope)
         .await
         .expect("get one scope");
     assert_eq!(single.meta.scope, multi.scope);
