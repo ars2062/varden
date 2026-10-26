@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::error::Error;
-use crate::model::{Flags, VariableKind};
+use crate::model::{Collection, Flags, VariableKind};
 use crate::secrets::SecretStore;
 
 /// Snapshots kept per project; older files are deleted after each save.
@@ -115,18 +115,18 @@ pub trait SnapshotSource: Send + Sync {
     fn entry(&self, snapshot_id: &str, key: &str, scope: &str) -> Result<EntryState, Error>;
 }
 
-/// A project's snapshots in a [`SnapshotStore`], opened with the snapshot key.
-pub struct ProjectSnapshots<'a> {
+/// A collection's snapshots in a [`SnapshotStore`], opened with the snapshot key.
+pub struct CollectionSnapshots<'a> {
     pub store: &'a SnapshotStore,
     pub key: [u8; 32],
     pub connection_id: &'a str,
-    pub project_id: u32,
+    pub collection: Collection,
 }
 
-impl SnapshotSource for ProjectSnapshots<'_> {
+impl SnapshotSource for CollectionSnapshots<'_> {
     fn entry(&self, snapshot_id: &str, key: &str, scope: &str) -> Result<EntryState, Error> {
         self.store
-            .load(&self.key, self.connection_id, self.project_id, snapshot_id)?
+            .load(&self.key, self.connection_id, &self.collection, snapshot_id)?
             .entries
             .into_iter()
             .find(|e| e.key == key && e.scope == scope)
@@ -135,10 +135,11 @@ impl SnapshotSource for ProjectSnapshots<'_> {
     }
 }
 
-/// Encrypted snapshot files under `<dir>/<connection id>/<project id>/<millis>-<random>.vsnap`.
+/// Encrypted snapshot files under `<dir>/<connection id>/<segment>/<millis>-<random>.vsnap`, where
+/// the segment is the project id or `group-<id>`.
 ///
 /// Each file is a 24-byte nonce followed by the XChaCha20-Poly1305 ciphertext of the JSON
-/// [`Snapshot`], authenticated together with its connection and project.
+/// [`Snapshot`], authenticated together with its connection and segment.
 pub struct SnapshotStore {
     dir: PathBuf,
 }
@@ -154,14 +155,14 @@ impl SnapshotStore {
         &self,
         key: &[u8; 32],
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
         entries: Vec<SnapshotEntry>,
     ) -> Result<Snapshot, Error> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(internal)?
             .as_millis() as u64;
-        self.save_at(now, key, connection_id, project_id, entries)
+        self.save_at(now, key, connection_id, collection, entries)
     }
 
     /// [`Self::save`] with an explicit timestamp.
@@ -170,10 +171,10 @@ impl SnapshotStore {
         taken_at_ms: u64,
         key: &[u8; 32],
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
         entries: Vec<SnapshotEntry>,
     ) -> Result<Snapshot, Error> {
-        let dir = self.project_dir(connection_id, project_id)?;
+        let dir = self.collection_dir(connection_id, collection)?;
         fs::create_dir_all(&dir).map_err(internal)?;
         let mut suffix = [0u8; 4];
         getrandom::fill(&mut suffix).map_err(internal)?;
@@ -190,7 +191,7 @@ impl SnapshotStore {
                 &XNonce::from(nonce),
                 Payload {
                     msg: &json,
-                    aad: aad(connection_id, project_id).as_bytes(),
+                    aad: aad(connection_id, collection).as_bytes(),
                 },
             )
             .map_err(|_| Error::Internal("snapshot encryption failed".into()))?;
@@ -210,8 +211,13 @@ impl SnapshotStore {
     }
 
     /// Deletes all but the newest [`RETENTION`] snapshots of the project, never `keep`.
-    pub fn prune(&self, connection_id: &str, project_id: u32, keep: &str) -> Result<(), Error> {
-        let dir = self.project_dir(connection_id, project_id)?;
+    pub fn prune(
+        &self,
+        connection_id: &str,
+        collection: &Collection,
+        keep: &str,
+    ) -> Result<(), Error> {
+        let dir = self.collection_dir(connection_id, collection)?;
         let stale = self.files(&dir)?.into_iter().skip(RETENTION);
         for (_, path) in stale.filter(|(id, _)| id != keep) {
             let _ = fs::remove_file(path);
@@ -225,13 +231,13 @@ impl SnapshotStore {
         &self,
         key: &[u8; 32],
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
     ) -> Result<Vec<SnapshotSummary>, Error> {
-        let dir = self.project_dir(connection_id, project_id)?;
+        let dir = self.collection_dir(connection_id, collection)?;
         Ok(self
             .files(&dir)?
             .into_iter()
-            .filter_map(|(id, _)| self.load(key, connection_id, project_id, &id).ok())
+            .filter_map(|(id, _)| self.load(key, connection_id, collection, &id).ok())
             .map(|snapshot| SnapshotSummary::from(&snapshot))
             .collect())
     }
@@ -243,14 +249,14 @@ impl SnapshotStore {
         &self,
         key: &[u8; 32],
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
         id: &str,
     ) -> Result<Snapshot, Error> {
         if parse_id(id).is_none() {
             return Err(Error::Validation("invalid snapshot id".into()));
         }
         let path = self
-            .project_dir(connection_id, project_id)?
+            .collection_dir(connection_id, collection)?
             .join(format!("{id}.{EXTENSION}"));
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -269,7 +275,7 @@ impl SnapshotStore {
                 &XNonce::from(nonce),
                 Payload {
                     msg: sealed,
-                    aad: aad(connection_id, project_id).as_bytes(),
+                    aad: aad(connection_id, collection).as_bytes(),
                 },
             )
             .map_err(|_| Error::Internal("snapshot can't be decrypted".into()))?;
@@ -281,7 +287,11 @@ impl SnapshotStore {
         Ok(snapshot)
     }
 
-    fn project_dir(&self, connection_id: &str, project_id: u32) -> Result<PathBuf, Error> {
+    fn collection_dir(
+        &self,
+        connection_id: &str,
+        collection: &Collection,
+    ) -> Result<PathBuf, Error> {
         let is_safe = !connection_id.is_empty()
             && connection_id
                 .chars()
@@ -289,7 +299,7 @@ impl SnapshotStore {
         if !is_safe {
             return Err(Error::Validation("invalid connection id".into()));
         }
-        Ok(self.dir.join(connection_id).join(project_id.to_string()))
+        Ok(self.dir.join(connection_id).join(segment(collection)))
     }
 
     /// Snapshot ids and paths in `dir`, newest first.
@@ -358,8 +368,16 @@ fn cipher(key: &[u8; 32]) -> XChaCha20Poly1305 {
     XChaCha20Poly1305::new(&(*key).into())
 }
 
-fn aad(connection_id: &str, project_id: u32) -> String {
-    format!("varden-snapshot\0{connection_id}\0{project_id}")
+/// Names a collection on disk and in the AEAD data: `<project id>` (as in v0.3) or `group-<id>`.
+fn segment(collection: &Collection) -> String {
+    match collection {
+        Collection::Project { id } => id.to_string(),
+        Collection::Group { id } => format!("group-{id}"),
+    }
+}
+
+fn aad(connection_id: &str, collection: &Collection) -> String {
+    format!("varden-snapshot\0{connection_id}\0{}", segment(collection))
 }
 
 fn internal(e: impl std::fmt::Display) -> Error {
@@ -371,6 +389,8 @@ mod tests {
     use super::*;
 
     const KEY: [u8; 32] = [7; 32];
+    const P7: Collection = Collection::Project { id: 7 };
+    const G12: Collection = Collection::Group { id: 12 };
     const DEMO: &str = "https://api.example.test";
 
     fn entries() -> Vec<SnapshotEntry> {
@@ -407,15 +427,15 @@ mod tests {
     #[test]
     fn roundtrips() {
         let (store, _dir) = store();
-        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
-        assert_eq!(store.load(&KEY, "demo", 7, &saved.id).unwrap(), saved);
+        let saved = store.save(&KEY, "demo", &P7, entries()).unwrap();
+        assert_eq!(store.load(&KEY, "demo", &P7, &saved.id).unwrap(), saved);
         assert_eq!(saved.entries, entries());
     }
 
     #[test]
     fn file_does_not_contain_values() {
         let (store, dir) = store();
-        store.save(&KEY, "demo", 7, entries()).unwrap();
+        store.save(&KEY, "demo", &P7, entries()).unwrap();
         let bytes = fs::read(&files(&dir)[0]).unwrap();
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains(DEMO));
@@ -425,30 +445,34 @@ mod tests {
     #[test]
     fn wrong_key_fails_to_load() {
         let (store, _dir) = store();
-        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
-        assert!(store.load(&[8; 32], "demo", 7, &saved.id).is_err());
+        let saved = store.save(&KEY, "demo", &P7, entries()).unwrap();
+        assert!(store.load(&[8; 32], "demo", &P7, &saved.id).is_err());
     }
 
     #[test]
     fn file_moved_to_another_project_fails_to_load() {
         let (store, dir) = store();
-        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        let saved = store.save(&KEY, "demo", &P7, entries()).unwrap();
         let other = dir.path().join("demo").join("8");
         fs::create_dir_all(&other).unwrap();
         fs::rename(&files(&dir)[0], other.join(format!("{}.vsnap", saved.id))).unwrap();
-        assert!(store.load(&KEY, "demo", 8, &saved.id).is_err());
+        assert!(
+            store
+                .load(&KEY, "demo", &Collection::Project { id: 8 }, &saved.id)
+                .is_err()
+        );
     }
 
     #[test]
     fn list_skips_garbage_and_foreign_files() {
         let (store, dir) = store();
-        let saved = store.save(&KEY, "demo", 7, entries()).unwrap();
+        let saved = store.save(&KEY, "demo", &P7, entries()).unwrap();
         let project = dir.path().join("demo").join("7");
         fs::write(project.join("1700000000000-deadbeef.vsnap"), b"garbage").unwrap();
         fs::write(project.join("1700000000001-deadbeef.vsnap"), b"").unwrap();
         fs::write(project.join("notes.txt"), b"hello").unwrap();
         fs::write(project.join("weird.vsnap"), b"hello").unwrap();
-        let listed = store.list(&KEY, "demo", 7).unwrap();
+        let listed = store.list(&KEY, "demo", &P7).unwrap();
         assert_eq!(listed, [SnapshotSummary::from(&saved)]);
         assert_eq!(listed[0].entries[0].state, EntryStateTag::Present);
         assert!(!serde_json::to_string(&listed).unwrap().contains(DEMO));
@@ -457,16 +481,16 @@ mod tests {
     #[test]
     fn list_of_unknown_project_is_empty() {
         let (store, _dir) = store();
-        assert!(store.list(&KEY, "demo", 7).unwrap().is_empty());
+        assert!(store.list(&KEY, "demo", &P7).unwrap().is_empty());
     }
 
     #[test]
     fn list_is_newest_first() {
         let (store, _dir) = store();
-        let old = store.save_at(1_000, &KEY, "demo", 7, entries()).unwrap();
-        let new = store.save_at(20_000, &KEY, "demo", 7, entries()).unwrap();
+        let old = store.save_at(1_000, &KEY, "demo", &P7, entries()).unwrap();
+        let new = store.save_at(20_000, &KEY, "demo", &P7, entries()).unwrap();
         let ids: Vec<_> = store
-            .list(&KEY, "demo", 7)
+            .list(&KEY, "demo", &P7)
             .unwrap()
             .into_iter()
             .map(|s| s.id)
@@ -478,26 +502,26 @@ mod tests {
     fn keeps_newest_fifty() {
         let (store, dir) = store();
         let saved: Vec<_> = (0..52)
-            .map(|i| store.save_at(1_000 + i, &KEY, "demo", 7, vec![]).unwrap())
+            .map(|i| store.save_at(1_000 + i, &KEY, "demo", &P7, vec![]).unwrap())
             .collect();
         assert_eq!(files(&dir).len(), 52);
-        store.prune("demo", 7, &saved[51].id).unwrap();
+        store.prune("demo", &P7, &saved[51].id).unwrap();
         assert_eq!(files(&dir).len(), RETENTION);
-        assert!(store.load(&KEY, "demo", 7, &saved[0].id).is_err());
-        assert!(store.load(&KEY, "demo", 7, &saved[1].id).is_err());
-        assert!(store.load(&KEY, "demo", 7, &saved[2].id).is_ok());
+        assert!(store.load(&KEY, "demo", &P7, &saved[0].id).is_err());
+        assert!(store.load(&KEY, "demo", &P7, &saved[1].id).is_err());
+        assert!(store.load(&KEY, "demo", &P7, &saved[2].id).is_ok());
     }
 
     #[test]
     fn prune_never_deletes_the_kept_snapshot() {
         let (store, _dir) = store();
-        let kept = store.save_at(1, &KEY, "demo", 7, vec![]).unwrap();
+        let kept = store.save_at(1, &KEY, "demo", &P7, vec![]).unwrap();
         for i in 0..RETENTION as u64 {
-            store.save_at(1_000 + i, &KEY, "demo", 7, vec![]).unwrap();
+            store.save_at(1_000 + i, &KEY, "demo", &P7, vec![]).unwrap();
         }
-        store.prune("demo", 7, &kept.id).unwrap();
-        assert!(store.load(&KEY, "demo", 7, &kept.id).is_ok());
-        assert_eq!(store.list(&KEY, "demo", 7).unwrap().len(), RETENTION + 1);
+        store.prune("demo", &P7, &kept.id).unwrap();
+        assert!(store.load(&KEY, "demo", &P7, &kept.id).is_ok());
+        assert_eq!(store.list(&KEY, "demo", &P7).unwrap().len(), RETENTION + 1);
     }
 
     #[test]
@@ -511,7 +535,7 @@ mod tests {
                 &XNonce::from(nonce),
                 Payload {
                     msg: json.as_bytes(),
-                    aad: aad("demo", 7).as_bytes(),
+                    aad: aad("demo", &P7).as_bytes(),
                 },
             )
             .unwrap();
@@ -522,7 +546,7 @@ mod tests {
             [&nonce[..], &sealed].concat(),
         )
         .unwrap();
-        let err = store.load(&KEY, "demo", 7, id).unwrap_err();
+        let err = store.load(&KEY, "demo", &P7, id).unwrap_err();
         assert!(!err.to_string().contains("example.test"), "{err}");
     }
 
@@ -564,8 +588,8 @@ mod tests {
     #[test]
     fn same_millisecond_saves_keep_both() {
         let (store, dir) = store();
-        let a = store.save_at(5, &KEY, "demo", 7, entries()).unwrap();
-        let b = store.save_at(5, &KEY, "demo", 7, vec![]).unwrap();
+        let a = store.save_at(5, &KEY, "demo", &P7, entries()).unwrap();
+        let b = store.save_at(5, &KEY, "demo", &P7, vec![]).unwrap();
         assert_ne!(a.id, b.id);
         assert_eq!(files(&dir).len(), 2);
     }
@@ -610,12 +634,91 @@ mod tests {
     fn rejects_path_like_ids() {
         let (store, _dir) = store();
         assert!(matches!(
-            store.list(&KEY, "../etc", 7),
+            store.list(&KEY, "../etc", &P7),
             Err(Error::Validation(_))
         ));
         assert!(matches!(
-            store.load(&KEY, "demo", 7, "../../x"),
+            store.load(&KEY, "demo", &P7, "../../x"),
             Err(Error::Validation(_))
         ));
+    }
+
+    fn seal(dir: &tempfile::TempDir, segment: &str, aad: &str, id: &str) {
+        let json = format!(r#"{{"id":"{id}","takenAtMs":1,"entries":[]}}"#);
+        let nonce = [2u8; NONCE_LEN];
+        let sealed = cipher(&KEY)
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: json.as_bytes(),
+                    aad: aad.as_bytes(),
+                },
+            )
+            .unwrap();
+        let project = dir.path().join("demo").join(segment);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(
+            project.join(format!("{id}.vsnap")),
+            [&nonce[..], &sealed].concat(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn v03_project_file_still_loads() {
+        let (store, dir) = store();
+        let id = "1700000000000-0badc0de";
+        seal(&dir, "7", "varden-snapshot\0demo\07", id);
+        assert!(store.load(&KEY, "demo", &P7, id).is_ok());
+    }
+
+    #[test]
+    fn group_snapshots_live_in_group_dir() {
+        let (store, dir) = store();
+        let saved = store.save(&KEY, "demo", &G12, entries()).unwrap();
+        let path = dir
+            .path()
+            .join("demo")
+            .join("group-12")
+            .join(format!("{}.vsnap", saved.id));
+        assert!(path.exists());
+        assert_eq!(store.load(&KEY, "demo", &G12, &saved.id).unwrap(), saved);
+    }
+
+    #[test]
+    fn same_id_project_and_group_snapshots_are_separate() {
+        let (store, _dir) = store();
+        let project = Collection::Project { id: 12 };
+        let a = store.save_at(1, &KEY, "demo", &project, vec![]).unwrap();
+        let b = store.save_at(2, &KEY, "demo", &G12, vec![]).unwrap();
+        let ids = |c: &Collection| -> Vec<String> {
+            store
+                .list(&KEY, "demo", c)
+                .unwrap()
+                .into_iter()
+                .map(|s| s.id)
+                .collect()
+        };
+        assert_eq!(ids(&project), [a.id]);
+        assert_eq!(ids(&G12), [b.id]);
+    }
+
+    #[test]
+    fn group_snapshot_does_not_open_as_project() {
+        let (store, dir) = store();
+        let saved = store.save(&KEY, "demo", &G12, vec![]).unwrap();
+        let name = format!("{}.vsnap", saved.id);
+        let project = dir.path().join("demo").join("12");
+        fs::create_dir_all(&project).unwrap();
+        fs::copy(
+            dir.path().join("demo").join("group-12").join(&name),
+            project.join(&name),
+        )
+        .unwrap();
+        assert!(
+            store
+                .load(&KEY, "demo", &Collection::Project { id: 12 }, &saved.id)
+                .is_err()
+        );
     }
 }

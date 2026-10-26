@@ -6,7 +6,7 @@ use crate::error::Error;
 use crate::model::{Change, ChangeResult, Collection, CollectionRef, VariableMeta};
 use crate::secrets::SecretStore;
 use crate::snapshots::{
-    ProjectSnapshots, SnapshotStore, SnapshotSummary, snapshot_key, stored_snapshot_key,
+    CollectionSnapshots, SnapshotStore, SnapshotSummary, snapshot_key, stored_snapshot_key,
 };
 
 /// Everything commands need; held in Tauri managed state.
@@ -100,17 +100,17 @@ impl AppState {
         let entries = capture(&gitlab, &collection, changes).await?;
         let snapshot = self
             .snapshots
-            .save(&key, connection_id, project_id, entries)?;
-        let source = ProjectSnapshots {
+            .save(&key, connection_id, &collection, entries)?;
+        let source = CollectionSnapshots {
             store: &self.snapshots,
             key,
             connection_id,
-            project_id,
+            collection,
         };
         let results = apply(&gitlab, &collection, &source, changes).await;
         let _ = self
             .snapshots
-            .prune(connection_id, project_id, &snapshot.id);
+            .prune(connection_id, &collection, &snapshot.id);
         Ok(results)
     }
 
@@ -121,7 +121,10 @@ impl AppState {
         project_id: u32,
     ) -> Result<Vec<SnapshotSummary>, Error> {
         match stored_snapshot_key(self.secrets.as_ref())? {
-            Some(key) => self.snapshots.list(&key, connection_id, project_id),
+            Some(key) => {
+                self.snapshots
+                    .list(&key, connection_id, &Collection::Project { id: project_id })
+            }
             None => Ok(Vec::new()),
         }
     }

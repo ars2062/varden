@@ -2,7 +2,9 @@ use serde_json::json;
 use varden_lib::commands::AppState;
 use varden_lib::connections::ConnectionStore;
 use varden_lib::error::Error;
-use varden_lib::model::{Change, ChangeResult, Flags, Variable, VariableKind};
+use varden_lib::model::{Change, ChangeResult, Collection, Flags, Variable, VariableKind};
+
+const P7: Collection = Collection::Project { id: 7 };
 use varden_lib::secrets::{MemoryStore, SecretStore};
 use varden_lib::snapshots::{EntryState, SnapshotEntry, SnapshotStore, snapshot_key};
 use wiremock::matchers::{method, path};
@@ -221,12 +223,12 @@ async fn apply_snapshots_targets_first() {
         .unwrap();
     assert_eq!(results, [ChangeResult::Applied]);
     let key = snapshot_key(&*f.state.secrets).unwrap();
-    let listed = f.state.snapshots.list(&key, &c.id, 7).unwrap();
+    let listed = f.state.snapshots.list(&key, &c.id, &P7).unwrap();
     assert_eq!(listed.len(), 1);
     let snapshot = f
         .state
         .snapshots
-        .load(&key, &c.id, 7, &listed[0].id)
+        .load(&key, &c.id, &P7, &listed[0].id)
         .unwrap();
     assert_eq!(
         snapshot.entries[0].state,
@@ -292,7 +294,7 @@ async fn empty_apply_takes_no_snapshot() {
             .is_empty()
     );
     let key = snapshot_key(&*f.state.secrets).unwrap();
-    assert!(f.state.snapshots.list(&key, &c.id, 7).unwrap().is_empty());
+    assert!(f.state.snapshots.list(&key, &c.id, &P7).unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -333,12 +335,12 @@ async fn restore_from_the_oldest_kept_snapshot_survives_retention() {
     let oldest = f
         .state
         .snapshots
-        .save_at(1, &key, &c.id, 7, vec![entry])
+        .save_at(1, &key, &c.id, &P7, vec![entry])
         .unwrap();
     for i in 1..50 {
         f.state
             .snapshots
-            .save_at(1_000 + i, &key, &c.id, 7, vec![])
+            .save_at(1_000 + i, &key, &c.id, &P7, vec![])
             .unwrap();
     }
     let current = f.state.list_variables(&c.id, 7).await.unwrap();
@@ -352,5 +354,5 @@ async fn restore_from_the_oldest_kept_snapshot_survives_retention() {
         f.state.apply_changes(&c.id, 7, &[restore]).await.unwrap(),
         [ChangeResult::Applied]
     );
-    assert_eq!(f.state.snapshots.list(&key, &c.id, 7).unwrap().len(), 50);
+    assert_eq!(f.state.snapshots.list(&key, &c.id, &P7).unwrap().len(), 50);
 }
