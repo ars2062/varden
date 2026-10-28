@@ -2,13 +2,34 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   build:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -17,9 +38,13 @@ jobs:
             args: --target universal-apple-darwin
           - platform: ubuntu-22.04
             args: ''
+          - platform: windows-latest
+            args: ''
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
       - name: Install Tauri system dependencies
         if: runner.os == 'Linux'
         run: |
@@ -41,7 +66,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Varden ${{ github.ref_name }}
-          releaseDraft: true
+          tagName: ${{ needs.release-please.outputs.tag }}
+          releaseName: Varden ${{ needs.release-please.outputs.tag }}
           args: ${{ matrix.args }}
