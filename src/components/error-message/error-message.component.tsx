@@ -10,7 +10,8 @@ export type ErrorMessageProps = {
 const explanations: Record<string, string> = {
   Unauthorized:
     "Token rejected. Check it hasn't expired and has the api scope.",
-  Forbidden: 'Access denied. Managing variables needs the Maintainer role.',
+  Forbidden:
+    'Access denied. Managing variables needs the Maintainer role (Owner for groups).',
   NotFound: 'Not found. It may have been deleted.',
   Network: "Couldn't reach GitLab. Check the URL and your VPN.",
   Keychain: "Couldn't read the token from the system keychain.",

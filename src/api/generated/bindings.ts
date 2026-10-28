@@ -8,13 +8,14 @@ export const commands = {
 	listConnections: (options?: InvokeOptions) => __TAURI_INVOKE<Connection[]>("list_connections", undefined, options),
 	addConnection: (name: string, baseUrl: string, token: string, caPem: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Connection>("add_connection", { name, baseUrl, token, caPem }, options),
 	removeConnection: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_connection", { id }, options),
-	searchProjects: (connectionId: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<CollectionRef[]>("search_projects", { connectionId, query }, options),
-	listVariables: (connectionId: string, projectId: number, options?: InvokeOptions) => __TAURI_INVOKE<VariableMeta[]>("list_variables", { connectionId, projectId }, options),
-	revealVariable: (connectionId: string, projectId: number, key: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reveal_variable", { connectionId, projectId, key, scope }, options),
+	/**  Searches the connection's groups and projects. */
+	search: (connectionId: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<SearchResults>("search", { connectionId, query }, options),
+	listVariables: (connectionId: string, collection: Collection, options?: InvokeOptions) => __TAURI_INVOKE<VariableMeta[]>("list_variables", { connectionId, collection }, options),
+	revealVariable: (connectionId: string, collection: Collection, key: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("reveal_variable", { connectionId, collection, key, scope }, options),
 	validateVariable: (variable: Variable, options?: InvokeOptions) => __TAURI_INVOKE<Issue[]>("validate_variable", { variable }, options),
-	applyChanges: (connectionId: string, projectId: number, changes: Change[], options?: InvokeOptions) => __TAURI_INVOKE<ChangeResult[]>("apply_changes", { connectionId, projectId, changes }, options),
+	applyChanges: (connectionId: string, collection: Collection, changes: Change[], options?: InvokeOptions) => __TAURI_INVOKE<ChangeResult[]>("apply_changes", { connectionId, collection, changes }, options),
 	/**  Lists the project's snapshots, newest first. Never includes values. */
-	listSnapshots: (connectionId: string, projectId: number, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotSummary[]>("list_snapshots", { connectionId, projectId }, options),
+	listSnapshots: (connectionId: string, collection: Collection, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotSummary[]>("list_snapshots", { connectionId, collection }, options),
 	/**  Tells the core whether quitting now would discard drafts. */
 	setUnsaved: (unsaved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved", { unsaved }, options),
 	/**  Quits the app after the user confirmed discarding drafts. */
@@ -42,6 +43,8 @@ export type ChangeResult = { type: "applied" } |
 /**  A container of variables: a GitLab project or group. */
 export type Collection = { kind: "project"; id: number } | { kind: "group"; id: number };
 
+export type CollectionKind = "project" | "group";
+
 /**  A collection found by search, with its full path for display. */
 export type CollectionRef = {
 	collection: Collection,
@@ -62,6 +65,12 @@ export type EntryStateTag = "present" | "absent" | "hidden";
 /**  Errors returned to the UI. Messages never contain tokens or variable values. */
 export type Error = { code: "Unauthorized"; message: string } | { code: "Forbidden"; message: string } | { code: "NotFound"; message: string } | { code: "Conflict"; message: string } | { code: "Validation"; message: string } | { code: "Network"; message: string } | { code: "Keychain"; message: string } | { code: "Internal"; message: string };
 
+/**  A search over one kind of collection that failed while the other succeeded. */
+export type FailedSearch = {
+	kind: CollectionKind,
+	error: Error,
+};
+
 export type Flags = {
 	protected: boolean,
 	masked: boolean,
@@ -76,6 +85,12 @@ export type Issue = {
 };
 
 export type Level = "Error" | "Warning";
+
+/**  Groups first, then projects; `failed` names a kind whose search failed. */
+export type SearchResults = {
+	items: CollectionRef[],
+	failed: FailedSearch[],
+};
 
 /**  A snapshot entry safe to send to the UI. */
 export type SnapshotEntryMeta = {

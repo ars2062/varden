@@ -19,7 +19,7 @@ export const router = createHashRouter([
         }),
       },
       {
-        path: '/c/:connectionId/p/:projectId/:view',
+        path: '/c/:connectionId/:kind/:id/:view',
         lazy: async () => ({
           Component: (await import('./pages/project.page')).default,
         }),

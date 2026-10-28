@@ -7,7 +7,7 @@ export default function ProjectsPage() {
   const { connectionId = '' } = useParams();
   return (
     <Stack gap="lg">
-      <Title order={2}>Open a project</Title>
+      <Title order={2}>Open a project or group</Title>
       <ProjectSearch connectionId={connectionId} />
     </Stack>
   );

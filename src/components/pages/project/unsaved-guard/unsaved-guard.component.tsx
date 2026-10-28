@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useBlocker } from 'react-router';
 
 import { quitApp, setUnsaved } from '@/api';
-import { useDrafts, useProjectRoute } from '@/hooks';
+import { useCollectionRoute, useDrafts } from '@/hooks';
+import { collectionPrefix } from '@/utils';
 
 /**
  * Asks before discarding drafts: when navigating away from the project, closing the window, or
@@ -14,8 +15,8 @@ import { useDrafts, useProjectRoute } from '@/hooks';
  */
 export const UnsavedGuard = () => {
   const { changes } = useDrafts();
-  const route = useProjectRoute();
-  const prefix = `/c/${route.connectionId}/p/${route.projectId}/`;
+  const route = useCollectionRoute();
+  const prefix = collectionPrefix(route.connectionId, route.collection);
   const hasDrafts = changes.length > 0;
   const blocker = useBlocker(
     ({ nextLocation }) =>

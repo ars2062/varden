@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { type Change, useReveal, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useDrafts, useProjectRoute } from '@/hooks';
+import { useCollectionRoute, useDrafts } from '@/hooks';
 
 import { VariableEditor } from '../variable-editor';
 
@@ -17,7 +17,7 @@ export type EditorDrawerProps = {
 const EditorBody = (props: { target: EditorTarget; onClose: () => void }) => {
   const { target, onClose } = props;
   const drafts = useDrafts();
-  const reveal = useReveal(useProjectRoute());
+  const reveal = useReveal(useCollectionRoute());
   const shouldLoad = !!target.meta && !target.meta.flags.hidden;
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+export * from './collection.util';
 export * from './dotenv.util';
 export * from './dotenv-compare.util';
 export * from './matrix.util';

@@ -11,8 +11,8 @@ export type AddConnectionInput = {
 
 export const connectionKeys = {
   all: ['connections'] as const,
-  projects: (connectionId: string, query: string) =>
-    ['projects', connectionId, query] as const,
+  search: (connectionId: string, query: string) =>
+    ['search', connectionId, query] as const,
 };
 
 export const useConnections = () =>
@@ -45,8 +45,9 @@ export const useRemoveConnection = () => {
   });
 };
 
-export const useProjects = (connectionId: string, query: string) =>
+/** Groups and projects matching `query`; `failed` lists a kind whose search failed. */
+export const useSearch = (connectionId: string, query: string) =>
   useQuery({
-    queryKey: connectionKeys.projects(connectionId, query),
-    queryFn: () => commands.searchProjects(connectionId, query),
+    queryKey: connectionKeys.search(connectionId, query),
+    queryFn: () => commands.search(connectionId, query),
   });

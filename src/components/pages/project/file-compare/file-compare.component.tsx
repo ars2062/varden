@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 
 import { revealValue, toCommandError, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useProjectRoute } from '@/hooks';
+import { useCollectionRoute } from '@/hooks';
 import { compareDotenvScopes, type DotenvCell } from '@/utils';
 
 export type FileCompareProps = {
@@ -65,7 +65,7 @@ const Cell = (props: { cell?: DotenvCell; isUniform: boolean }) => {
 
 const Comparison = (props: { entries: VariableMeta[] }) => {
   const { entries } = props;
-  const route = useProjectRoute();
+  const route = useCollectionRoute();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {

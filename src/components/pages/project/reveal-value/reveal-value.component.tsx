@@ -11,7 +11,7 @@ import { IconCheck, IconCopy, IconEye, IconEyeOff } from '@tabler/icons-react';
 
 import { useReveal, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useProjectRoute } from '@/hooks';
+import { useCollectionRoute } from '@/hooks';
 
 export type RevealValueProps = {
   meta: VariableMeta;
@@ -19,7 +19,7 @@ export type RevealValueProps = {
 
 export const RevealValue = (props: RevealValueProps) => {
   const { meta } = props;
-  const reveal = useReveal(useProjectRoute());
+  const reveal = useReveal(useCollectionRoute());
 
   if (meta.flags.hidden)
     return (

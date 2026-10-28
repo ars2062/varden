@@ -3,7 +3,9 @@ use crate::backend::Backend;
 use crate::backend::gitlab::GitLab;
 use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
-use crate::model::{Change, ChangeResult, Collection, CollectionRef, VariableMeta};
+use crate::model::{
+    Change, ChangeResult, Collection, CollectionKind, FailedSearch, SearchResults, VariableMeta,
+};
 use crate::secrets::SecretStore;
 use crate::snapshots::{
     CollectionSnapshots, SnapshotStore, SnapshotSummary, snapshot_key, stored_snapshot_key,
@@ -48,36 +50,50 @@ impl AppState {
         self.secrets.delete(id)
     }
 
-    pub async fn search_projects(
-        &self,
-        connection_id: &str,
-        query: &str,
-    ) -> Result<Vec<CollectionRef>, Error> {
-        self.gitlab(connection_id)?.search_projects(query).await
+    /// Searches groups and projects together. One kind failing still returns the other's
+    /// results with the failure noted; both failing is an error.
+    pub async fn search(&self, connection_id: &str, query: &str) -> Result<SearchResults, Error> {
+        let gitlab = self.gitlab(connection_id)?;
+        let (groups, projects) =
+            tokio::join!(gitlab.search_groups(query), gitlab.search_projects(query));
+        let mut results = SearchResults {
+            items: Vec::new(),
+            failed: Vec::new(),
+        };
+        for (kind, found) in [
+            (CollectionKind::Group, groups),
+            (CollectionKind::Project, projects),
+        ] {
+            match found {
+                Ok(items) => results.items.extend(items),
+                Err(error) => results.failed.push(FailedSearch { kind, error }),
+            }
+        }
+        match results.failed.as_slice() {
+            [first, _] => Err(first.error.clone()),
+            _ => Ok(results),
+        }
     }
 
     pub async fn list_variables(
         &self,
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
     ) -> Result<Vec<VariableMeta>, Error> {
-        let vars = self
-            .gitlab(connection_id)?
-            .list(&Collection::Project { id: project_id })
-            .await?;
+        let vars = self.gitlab(connection_id)?.list(collection).await?;
         Ok(vars.into_iter().map(|v| v.meta).collect())
     }
 
     pub async fn reveal_variable(
         &self,
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
         key: &str,
         scope: &str,
     ) -> Result<Option<String>, Error> {
         let var = self
             .gitlab(connection_id)?
-            .get(&Collection::Project { id: project_id }, key, scope)
+            .get(collection, key, scope)
             .await?;
         Ok(var.value)
     }
@@ -88,29 +104,28 @@ impl AppState {
     pub async fn apply_changes(
         &self,
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
         changes: &[Change],
     ) -> Result<Vec<ChangeResult>, Error> {
         if changes.is_empty() {
             return Ok(Vec::new());
         }
         let gitlab = self.gitlab(connection_id)?;
-        let collection = Collection::Project { id: project_id };
         let key = snapshot_key(self.secrets.as_ref())?;
-        let entries = capture(&gitlab, &collection, changes).await?;
+        let entries = capture(&gitlab, collection, changes).await?;
         let snapshot = self
             .snapshots
-            .save(&key, connection_id, &collection, entries)?;
+            .save(&key, connection_id, collection, entries)?;
         let source = CollectionSnapshots {
             store: &self.snapshots,
             key,
             connection_id,
-            collection,
+            collection: *collection,
         };
-        let results = apply(&gitlab, &collection, &source, changes).await;
+        let results = apply(&gitlab, collection, &source, changes).await;
         let _ = self
             .snapshots
-            .prune(connection_id, &collection, &snapshot.id);
+            .prune(connection_id, collection, &snapshot.id);
         Ok(results)
     }
 
@@ -118,13 +133,10 @@ impl AppState {
     pub fn list_snapshots(
         &self,
         connection_id: &str,
-        project_id: u32,
+        collection: &Collection,
     ) -> Result<Vec<SnapshotSummary>, Error> {
         match stored_snapshot_key(self.secrets.as_ref())? {
-            Some(key) => {
-                self.snapshots
-                    .list(&key, connection_id, &Collection::Project { id: project_id })
-            }
+            Some(key) => self.snapshots.list(&key, connection_id, collection),
             None => Ok(Vec::new()),
         }
     }

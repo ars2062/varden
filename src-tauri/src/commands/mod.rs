@@ -16,7 +16,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             handlers::list_connections,
             handlers::add_connection,
             handlers::remove_connection,
-            handlers::search_projects,
+            handlers::search,
             handlers::list_variables,
             handlers::reveal_variable,
             handlers::validate_variable,

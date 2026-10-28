@@ -29,9 +29,9 @@ import {
 } from '@/components/pages/project';
 import {
   DraftsProvider,
+  useCollectionRoute,
   useDrafts,
-  useProjectRoute,
-  useRecentProjects,
+  useRecentCollections,
 } from '@/hooks';
 
 type View = 'matrix' | 'list' | 'scope' | 'compare' | 'history' | 'review';
@@ -72,7 +72,7 @@ const VariableSearch = (props: {
 
 const ProjectView = () => {
   const { view } = useParams() as { view: View };
-  const variables = useVariables(useProjectRoute());
+  const variables = useVariables(useCollectionRoute());
   const [target, setTarget] = useState<EditorTarget | null>(null);
   const drafts = useDrafts();
 
@@ -116,6 +116,7 @@ const ProjectHeader = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const drafts = useDrafts();
+  const { collection } = useCollectionRoute();
   const path = searchParams.get('path') ?? '';
   const go = (next: string) =>
     navigate(`../${next}?${searchParams}`, { relative: 'path' });
@@ -123,7 +124,14 @@ const ProjectHeader = () => {
   return (
     <Group justify="space-between" wrap="nowrap">
       <Stack gap={0}>
-        <Title order={3}>{path.split('/').pop()}</Title>
+        <Group gap="xs">
+          <Title order={3}>{path.split('/').pop()}</Title>
+          {collection.kind === 'group' && (
+            <Badge variant="light" color="grape">
+              group
+            </Badge>
+          )}
+        </Group>
         <Text size="sm" c="dimmed">
           {path}
         </Text>
@@ -162,17 +170,19 @@ const ProjectHeader = () => {
 };
 
 export default function ProjectPage() {
-  const route = useProjectRoute();
+  const route = useCollectionRoute();
   const [searchParams] = useSearchParams();
-  const { remember } = useRecentProjects();
+  const { remember } = useRecentCollections();
   const path = searchParams.get('path') ?? '';
 
   useEffect(() => {
     if (path) remember({ ...route, path });
-  }, [route.connectionId, route.projectId, path, remember]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [route, path, remember]);
 
   return (
-    <DraftsProvider key={`${route.connectionId}/${route.projectId}`}>
+    <DraftsProvider
+      key={`${route.connectionId}/${route.collection.kind}/${route.collection.id}`}
+    >
       <Stack gap="lg">
         <ProjectHeader />
         <ProjectView />

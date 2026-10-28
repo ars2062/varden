@@ -4,19 +4,18 @@ import {
   IconPlus,
   IconSearch,
   IconServer,
+  IconUsersGroup,
 } from '@tabler/icons-react';
 import { Link, useLocation } from 'react-router';
 
 import { useConnections } from '@/api';
 import { Logo } from '@/components/logo';
-import { useRecentProjects } from '@/hooks';
-
-const projectUrl = (connectionId: string, projectId: number, path: string) =>
-  `/c/${connectionId}/p/${projectId}/matrix?path=${encodeURIComponent(path)}`;
+import { useRecentCollections } from '@/hooks';
+import { collectionPrefix, collectionUrl } from '@/utils';
 
 export const Sidebar = () => {
   const connections = useConnections();
-  const { recent } = useRecentProjects();
+  const { recent } = useRecentCollections();
   const { pathname } = useLocation();
 
   return (
@@ -47,21 +46,31 @@ export const Sidebar = () => {
             childrenOffset="md"
           >
             {recent
-              .filter((p) => p.connectionId === connection.id)
-              .map((project) => {
-                const prefix = `/c/${connection.id}/p/${project.projectId}/`;
+              .filter((r) => r.connectionId === connection.id)
+              .map((entry) => {
+                const prefix = collectionPrefix(
+                  connection.id,
+                  entry.collection,
+                );
                 return (
                   <NavLink
-                    key={project.projectId}
+                    key={prefix}
                     component={Link}
-                    to={projectUrl(
+                    to={collectionUrl(
                       connection.id,
-                      project.projectId,
-                      project.path,
+                      entry.collection,
+                      'matrix',
+                      entry.path,
                     )}
-                    label={project.path.split('/').pop()}
-                    description={project.path}
-                    leftSection={<IconFolder size={16} />}
+                    label={entry.path.split('/').pop()}
+                    description={entry.path}
+                    leftSection={
+                      entry.collection.kind === 'group' ? (
+                        <IconUsersGroup size={16} />
+                      ) : (
+                        <IconFolder size={16} />
+                      )
+                    }
                     active={pathname.startsWith(prefix)}
                   />
                 );
@@ -69,7 +78,7 @@ export const Sidebar = () => {
             <NavLink
               component={Link}
               to={`/c/${connection.id}`}
-              label="Open project…"
+              label="Open project or group…"
               leftSection={<IconSearch size={16} />}
               active={pathname === `/c/${connection.id}`}
             />

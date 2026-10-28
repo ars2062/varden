@@ -22,7 +22,10 @@ vi.mock('@/api', () => ({
 }));
 vi.mock('@/hooks', () => ({
   useDrafts: () => ({ upsert }),
-  useProjectRoute: () => ({ connectionId: 'demo', projectId: 7 }),
+  useCollectionRoute: () => ({
+    connectionId: 'demo',
+    collection: { kind: 'project', id: 7 },
+  }),
 }));
 vi.mock('@mantine/notifications', () => ({
   notifications: { show: vi.fn() },

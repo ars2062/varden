@@ -21,7 +21,7 @@ import {
   type VariableMeta,
 } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useDrafts, useProjectRoute } from '@/hooks';
+import { useCollectionRoute, useDrafts } from '@/hooks';
 import { formatRelative } from '@/utils';
 
 import { restoreChanges } from './history-view.util';
@@ -152,7 +152,7 @@ const SnapshotHeader = (props: { snapshot: SnapshotSummary }) => {
 /** Snapshots taken before each apply, newest first, with restore actions that queue drafts. */
 export const HistoryView = (props: HistoryViewProps) => {
   const { variables } = props;
-  const snapshots = useSnapshots(useProjectRoute());
+  const snapshots = useSnapshots(useCollectionRoute());
   const queueRestores = useQueueRestores(variables);
 
   if (snapshots.isError) return <ErrorMessage error={snapshots.error} />;

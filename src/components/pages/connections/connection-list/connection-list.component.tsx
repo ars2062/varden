@@ -12,12 +12,12 @@ import { Link } from 'react-router';
 
 import { useConnections, useRemoveConnection } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useRecentProjects } from '@/hooks';
+import { useRecentCollections } from '@/hooks';
 
 export const ConnectionList = () => {
   const connections = useConnections();
   const removeConnection = useRemoveConnection();
-  const { forgetConnection } = useRecentProjects();
+  const { forgetConnection } = useRecentCollections();
 
   const remove = (id: string) =>
     removeConnection.mutate(id, { onSuccess: () => forgetConnection(id) });

@@ -3,7 +3,7 @@ import { IconCloudUpload } from '@tabler/icons-react';
 
 import { type Change, useApply, useIsApplying, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { changeTarget, useDrafts, useProjectRoute } from '@/hooks';
+import { changeTarget, useCollectionRoute, useDrafts } from '@/hooks';
 
 import { ApplyResults } from '../apply-results';
 import { ChangeDiff } from '../change-diff';
@@ -15,7 +15,7 @@ export type ReviewViewProps = {
 export const ReviewView = (props: ReviewViewProps) => {
   const { variables } = props;
   const drafts = useDrafts();
-  const route = useProjectRoute();
+  const route = useCollectionRoute();
   const apply = useApply(route, drafts.settleApply);
   const isApplying = useIsApplying(route);
   const count = drafts.changes.length;

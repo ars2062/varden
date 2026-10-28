@@ -668,7 +668,7 @@ mod tests {
     fn v03_project_file_still_loads() {
         let (store, dir) = store();
         let id = "1700000000000-0badc0de";
-        seal(&dir, "7", "varden-snapshot\0demo\07", id);
+        seal(&dir, "7", "varden-snapshot\0demo\x007", id);
         assert!(store.load(&KEY, "demo", &P7, id).is_ok());
     }
 

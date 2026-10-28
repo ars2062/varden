@@ -4,7 +4,9 @@ use super::AppState;
 use crate::connections::Connection;
 use crate::error::Error;
 use crate::exit_guard::ExitGuard;
-use crate::model::{Change, ChangeResult, CollectionRef, Issue, Variable, VariableMeta, validate};
+use crate::model::{
+    Change, ChangeResult, Collection, Issue, SearchResults, Variable, VariableMeta, validate,
+};
 use crate::snapshots::SnapshotSummary;
 
 #[tauri::command]
@@ -33,12 +35,13 @@ pub fn remove_connection(state: State<'_, AppState>, id: String) -> Result<(), E
 
 #[tauri::command]
 #[specta::specta]
-pub async fn search_projects(
+/// Searches the connection's groups and projects.
+pub async fn search(
     state: State<'_, AppState>,
     connection_id: String,
     query: String,
-) -> Result<Vec<CollectionRef>, Error> {
-    state.search_projects(&connection_id, &query).await
+) -> Result<SearchResults, Error> {
+    state.search(&connection_id, &query).await
 }
 
 #[tauri::command]
@@ -46,9 +49,9 @@ pub async fn search_projects(
 pub async fn list_variables(
     state: State<'_, AppState>,
     connection_id: String,
-    project_id: u32,
+    collection: Collection,
 ) -> Result<Vec<VariableMeta>, Error> {
-    state.list_variables(&connection_id, project_id).await
+    state.list_variables(&connection_id, &collection).await
 }
 
 #[tauri::command]
@@ -56,12 +59,12 @@ pub async fn list_variables(
 pub async fn reveal_variable(
     state: State<'_, AppState>,
     connection_id: String,
-    project_id: u32,
+    collection: Collection,
     key: String,
     scope: String,
 ) -> Result<Option<String>, Error> {
     state
-        .reveal_variable(&connection_id, project_id, &key, &scope)
+        .reveal_variable(&connection_id, &collection, &key, &scope)
         .await
 }
 
@@ -76,11 +79,11 @@ pub fn validate_variable(variable: Variable) -> Vec<Issue> {
 pub async fn apply_changes(
     state: State<'_, AppState>,
     connection_id: String,
-    project_id: u32,
+    collection: Collection,
     changes: Vec<Change>,
 ) -> Result<Vec<ChangeResult>, Error> {
     state
-        .apply_changes(&connection_id, project_id, &changes)
+        .apply_changes(&connection_id, &collection, &changes)
         .await
 }
 
@@ -90,9 +93,9 @@ pub async fn apply_changes(
 pub fn list_snapshots(
     state: State<'_, AppState>,
     connection_id: String,
-    project_id: u32,
+    collection: Collection,
 ) -> Result<Vec<SnapshotSummary>, Error> {
-    state.list_snapshots(&connection_id, project_id)
+    state.list_snapshots(&connection_id, &collection)
 }
 
 /// Tells the core whether quitting now would discard drafts.

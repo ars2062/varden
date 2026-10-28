@@ -2,7 +2,9 @@ use serde_json::json;
 use varden_lib::commands::AppState;
 use varden_lib::connections::ConnectionStore;
 use varden_lib::error::Error;
-use varden_lib::model::{Change, ChangeResult, Collection, Flags, Variable, VariableKind};
+use varden_lib::model::{
+    Change, ChangeResult, Collection, CollectionKind, Flags, Variable, VariableKind,
+};
 
 const P7: Collection = Collection::Project { id: 7 };
 use varden_lib::secrets::{MemoryStore, SecretStore};
@@ -166,7 +168,7 @@ async fn list_variables_returns_metadata_without_values() {
         .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
         .await
         .unwrap();
-    let vars = f.state.list_variables(&c.id, 7).await.unwrap();
+    let vars = f.state.list_variables(&c.id, &P7).await.unwrap();
     assert_eq!(vars[0].key, "API_URL");
     assert!(!vars[0].version.is_empty());
     assert!(
@@ -187,7 +189,7 @@ async fn reveal_returns_value() {
         .unwrap();
     let value = f
         .state
-        .reveal_variable(&c.id, 7, "API_URL", "*")
+        .reveal_variable(&c.id, &P7, "API_URL", "*")
         .await
         .unwrap();
     assert_eq!(value.as_deref(), Some("https://example.test"));
@@ -203,7 +205,7 @@ async fn missing_token_is_a_keychain_error() {
         .await
         .unwrap();
     f.state.secrets.delete(&c.id).unwrap();
-    let err = f.state.list_variables(&c.id, 7).await.unwrap_err();
+    let err = f.state.list_variables(&c.id, &P7).await.unwrap_err();
     assert!(matches!(err, Error::Keychain(_)), "{err:?}");
 }
 
@@ -218,7 +220,7 @@ async fn apply_snapshots_targets_first() {
         .unwrap();
     let results = f
         .state
-        .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+        .apply_changes(&c.id, &P7, &[update_api_url("https://new.example.test")])
         .await
         .unwrap();
     assert_eq!(results, [ChangeResult::Applied]);
@@ -251,7 +253,7 @@ async fn apply_without_snapshot_key_writes_nothing() {
         .unwrap();
     let err = f
         .state
-        .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+        .apply_changes(&c.id, &P7, &[update_api_url("https://new.example.test")])
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Keychain(_)), "{err:?}");
@@ -270,7 +272,7 @@ async fn apply_with_unwritable_snapshot_dir_writes_nothing() {
     std::fs::write(f._dir.path().join("snapshots"), b"not a directory").unwrap();
     assert!(
         f.state
-            .apply_changes(&c.id, 7, &[update_api_url("https://new.example.test")])
+            .apply_changes(&c.id, &P7, &[update_api_url("https://new.example.test")])
             .await
             .is_err()
     );
@@ -288,7 +290,7 @@ async fn empty_apply_takes_no_snapshot() {
         .unwrap();
     assert!(
         f.state
-            .apply_changes(&c.id, 7, &[])
+            .apply_changes(&c.id, &P7, &[])
             .await
             .unwrap()
             .is_empty()
@@ -306,7 +308,7 @@ async fn listing_snapshots_creates_no_key() {
         .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
         .await
         .unwrap();
-    assert!(f.state.list_snapshots(&c.id, 7).unwrap().is_empty());
+    assert!(f.state.list_snapshots(&c.id, &P7).unwrap().is_empty());
     assert!(matches!(
         f.state.secrets.get("snapshot-key"),
         Err(Error::NotFound(_))
@@ -343,7 +345,7 @@ async fn restore_from_the_oldest_kept_snapshot_survives_retention() {
             .save_at(1_000 + i, &key, &c.id, &P7, vec![])
             .unwrap();
     }
-    let current = f.state.list_variables(&c.id, 7).await.unwrap();
+    let current = f.state.list_variables(&c.id, &P7).await.unwrap();
     let restore = Change::Restore {
         snapshot_id: oldest.id,
         key: "API_URL".into(),
@@ -351,8 +353,101 @@ async fn restore_from_the_oldest_kept_snapshot_survives_retention() {
         base_version: Some(current[0].version.clone()),
     };
     assert_eq!(
-        f.state.apply_changes(&c.id, 7, &[restore]).await.unwrap(),
+        f.state.apply_changes(&c.id, &P7, &[restore]).await.unwrap(),
         [ChangeResult::Applied]
     );
     assert_eq!(f.state.snapshots.list(&key, &c.id, &P7).unwrap().len(), 50);
+}
+
+async fn connected(f: &Fixture, server: &MockServer) -> String {
+    f.state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap()
+        .id
+}
+
+async fn mount_search(server: &MockServer, projects: u16, groups: u16) {
+    Mock::given(method("GET"))
+        .and(path("/api/v4/projects"))
+        .respond_with(
+            ResponseTemplate::new(projects)
+                .set_body_json(json!([{ "id": 7, "path_with_namespace": "demo/web-app" }])),
+        )
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v4/groups"))
+        .respond_with(
+            ResponseTemplate::new(groups)
+                .set_body_json(json!([{ "id": 12, "full_path": "demo/platform" }])),
+        )
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn search_lists_groups_then_projects() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    mount_search(&server, 200, 200).await;
+    let id = connected(&f, &server).await;
+    let results = f.state.search(&id, "web").await.unwrap();
+    let found: Vec<_> = results.items.iter().map(|r| r.collection).collect();
+    assert_eq!(found, [Collection::Group { id: 12 }, P7]);
+    assert!(results.failed.is_empty());
+}
+
+#[tokio::test]
+async fn search_returns_partial_results() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    mount_search(&server, 200, 500).await;
+    let id = connected(&f, &server).await;
+    let results = f.state.search(&id, "web").await.unwrap();
+    assert_eq!(results.items.len(), 1);
+    assert_eq!(results.items[0].collection, P7);
+    assert_eq!(results.failed.len(), 1);
+    assert_eq!(results.failed[0].kind, CollectionKind::Group);
+}
+
+#[tokio::test]
+async fn search_fails_when_both_fail() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    mount_search(&server, 500, 500).await;
+    let id = connected(&f, &server).await;
+    assert!(f.state.search(&id, "web").await.is_err());
+}
+
+#[tokio::test]
+async fn group_apply_snapshots_under_group() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let body = json!({
+        "key": "API_URL", "value": "https://example.test", "variable_type": "env_var",
+        "environment_scope": "*", "protected": false, "masked": false, "raw": false
+    });
+    Mock::given(method("GET"))
+        .and(path("/api/v4/groups/12/variables/API_URL"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/api/v4/groups/12/variables/API_URL"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let id = connected(&f, &server).await;
+    let group = Collection::Group { id: 12 };
+    assert_eq!(
+        f.state
+            .apply_changes(&id, &group, &[update_api_url("https://new.example.test")])
+            .await
+            .unwrap(),
+        [ChangeResult::Applied]
+    );
+    assert_eq!(f.state.list_snapshots(&id, &group).unwrap().len(), 1);
+    assert!(f.state.list_snapshots(&id, &P7).unwrap().is_empty());
 }
