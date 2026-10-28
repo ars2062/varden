@@ -34,11 +34,17 @@ Release                → tag vX.Y.Z on main
 
 ## Releases
 
-Tag `vX.Y.Z` on `main` (SemVer; the version in `package.json`, `src-tauri/Cargo.toml` and `tauri.conf.json` must match). The release workflow builds macOS (`.dmg`), Linux (`.AppImage`, `.deb`) and Android (`.apk`) and attaches them to a GitHub Release.
+Releases are cut by [release-please](https://github.com/googleapis/release-please) from the conventional commits on `main`; never tag or bump versions by hand.
+
+1. Every push to `main` updates an open release PR with the next version (SemVer; pre-1.0 `feat` and breaking changes bump the minor) and `CHANGELOG.md`.
+2. The release PR bumps `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `tauri.conf.json`; merging it tags `vX.Y.Z` and publishes the GitHub Release.
+3. The same workflow then builds macOS (universal `.dmg`), Linux (`.AppImage`, `.deb`, `.rpm`) and Windows (`.exe`, `.msi`) and attaches them. Desktop builds are unsigned for now.
+
+Config: `release-please-config.json`, `.release-please-manifest.json`. After the first release (`0.4.0`), remove `release-as` from the config.
 
 ## CI (GitHub Actions)
 
-| Trigger      | Runs                                                    |
-| ------------ | ------------------------------------------------------- |
-| PR into main | lint, typecheck, `vitest`, `cargo clippy`, `cargo test` |
-| Tag `v*`     | the above + `tauri-action` builds for all targets       |
+| Trigger      | Runs                                                                             |
+| ------------ | -------------------------------------------------------------------------------- |
+| PR into main | lint, typecheck, `vitest`, `cargo clippy`, `cargo test`; `cargo test` on Windows |
+| Push to main | the above + release-please; on a release, `tauri-action` builds for all targets  |

@@ -7,7 +7,7 @@
 **A desktop GitLab CI/CD variable manager for projects with too many environments.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Platforms](<https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Android%20(planned)-lightgrey>)
+![Platforms](<https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Android%20(planned)-lightgrey>)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-core-B7410E?logo=rust&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -76,9 +76,15 @@ The core owns everything sensitive: it calls the GitLab API, keeps tokens in the
 
 > **Values never reach the UI unless you reveal them.** Listing returns metadata and a keyed fingerprint only. A value crosses to the UI only through an explicit reveal, copies and restores are resolved inside the core, and values are never logged, put in URLs or written to disk unencrypted.
 
-## Install / build from source
+## Install
 
-There are no prebuilt releases yet.
+Download the installer for your OS from the latest GitHub Release. The desktop builds aren't code-signed yet, so the OS asks before the first launch:
+
+- **macOS** (`.dmg`, universal): drag Varden to Applications. If macOS says the app is damaged or from an unidentified developer, run `xattr -dr com.apple.quarantine /Applications/Varden.app` once.
+- **Windows** (`.exe` or `.msi`): if SmartScreen stops the installer, choose **More info → Run anyway**.
+- **Linux**: `.deb`, `.rpm`, or the `.AppImage` (`chmod +x` it first).
+
+## Build from source
 
 **Prerequisites:** Node 24, pnpm 11, Rust stable, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS.
 
