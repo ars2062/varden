@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 pub mod app_menu;
 pub mod apply;
 pub mod backend;
