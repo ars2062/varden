@@ -33,6 +33,7 @@ And GitLab keeps no history of variables: one wrong save is gone for good.
 | Snapshots and History | Before every apply, the current state of each target is saved in an encrypted local snapshot (newest 50 per project). History lists them and queues restores as drafts. |
 | Quick search          | `⌘K` jumps to any variable.                                                                                                                                             |
 | Safe quit             | Quitting with unsaved drafts asks first.                                                                                                                                |
+| Group variables       | Groups open in every view, just like projects, with their own snapshots and history. One search finds both.                                                             |
 | Self-hosted friendly  | Several GitLab instances, each with an optional custom CA certificate.                                                                                                  |
 
 ## Screenshots
@@ -95,9 +96,9 @@ pnpm tauri build
 
 ## Usage
 
-1. Create a GitLab personal access token with the **`api`** scope. Managing project variables needs the **Maintainer** role on the project.
+1. Create a GitLab personal access token with the **`api`** scope. Managing project variables needs the **Maintainer** role on the project; group variables need **Owner** on the group.
 2. Add a connection (instance URL, token, optional CA certificate). The token is checked against the instance before it is saved to the keychain.
-3. Pick a project, edit in any view, then open **Review** and apply.
+3. Pick a project or group, edit in any view, then open **Review** and apply.
 4. If an apply went wrong, open **History**, restore the entries you need and apply again. Hidden variables are recorded as hidden: GitLab never returns their values, so they can't be restored.
 
 ## Roadmap
@@ -105,8 +106,9 @@ pnpm tauri build
 - [x] v0.1: connections, list, matrix and scope views, editing, review and apply
 - [x] v0.2: `.env` file-variable editor, scope compare and clone, validation
 - [x] v0.3: encrypted snapshots before every apply, History view, restore through drafts
+- [x] v0.4: group variables in every view, with snapshots
+- [ ] Inherited group variables shown inside project views
 - [ ] Android build with biometric unlock
-- [ ] Group-level variables
 - [ ] Kubernetes Secrets and ConfigMaps (namespace as scope) on the same provider-neutral core
 
 ## Contributing
