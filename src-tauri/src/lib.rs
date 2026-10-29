@@ -32,6 +32,8 @@ pub fn run() {
         .setup(|app| {
             #[cfg(target_os = "android")]
             android::init_tls()?;
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_biometric::init())?;
             #[cfg(target_os = "macos")]
             {
                 app.set_menu(app_menu::build(app)?)?;

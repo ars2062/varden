@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router';
 
 import { router } from './app.router';
+import { AppLock } from './components/app-lock';
 import { theme } from './theme';
 
 const queryClient = new QueryClient({
@@ -13,8 +14,10 @@ const queryClient = new QueryClient({
 export const App = () => (
   <MantineProvider theme={theme} defaultColorScheme="auto">
     <Notifications position="bottom-right" />
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <AppLock>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </AppLock>
   </MantineProvider>
 );
