@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(desktop)]
 pub mod app_menu;
 pub mod apply;
@@ -28,6 +30,8 @@ pub fn run() {
         .invoke_handler(builder.invoke_handler())
         .manage(ExitGuard::default())
         .setup(|app| {
+            #[cfg(target_os = "android")]
+            android::init_tls()?;
             #[cfg(target_os = "macos")]
             {
                 app.set_menu(app_menu::build(app)?)?;

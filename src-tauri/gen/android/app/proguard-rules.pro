@@ -19,3 +19,5 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# rustls-platform-verifier calls these classes from Rust through JNI.
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }

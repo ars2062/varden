@@ -13,11 +13,28 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, id: &str) -> Result<(), Error>;
 }
 
-/// The OS secret store: Keychain on macOS, Secret Service on Linux.
+/// The OS secret store: Keychain on macOS, Credential Manager on Windows, Secret Service on
+/// Linux, and on Android SharedPreferences encrypted with an Android Keystore key.
 pub struct Keyring;
 
+#[cfg(not(target_os = "android"))]
 fn entry(id: &str) -> Result<keyring::Entry, Error> {
     keyring::Entry::new(SERVICE, id).map_err(|e| Error::Keychain(e.to_string()))
+}
+
+/// Opens an entry in the Android store, installing it as the default store on first use.
+#[cfg(target_os = "android")]
+fn entry(id: &str) -> Result<keyring_core::Entry, Error> {
+    static STORE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    STORE
+        .get_or_init(|| {
+            let store = android_native_keyring_store::Store::new().map_err(|e| e.to_string())?;
+            keyring_core::set_default_store(store);
+            Ok(())
+        })
+        .clone()
+        .map_err(Error::Keychain)?;
+    keyring_core::Entry::new(SERVICE, id).map_err(|e| Error::Keychain(e.to_string()))
 }
 
 impl SecretStore for Keyring {
