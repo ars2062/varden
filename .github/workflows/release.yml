@@ -19,7 +19,10 @@ jobs:
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
+      android: ${{ steps.android.outputs.signed }}
     steps:
+      - id: android
+        run: echo "signed=${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}" >> "$GITHUB_OUTPUT"
       - id: release
         uses: googleapis/release-please-action@v4
         with:
@@ -69,3 +72,51 @@ jobs:
           tagName: ${{ needs.release-please.outputs.tag }}
           releaseName: Varden ${{ needs.release-please.outputs.tag }}
           args: ${{ matrix.args }}
+
+  android:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true' && needs.release-please.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Point Tauri at the runner's NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Write the signing config
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/varden.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/varden.jks"
+            echo "password=$PASSWORD"
+            echo "keyAlias=$ALIAS"
+          } > src-tauri/gen/android/keystore.properties
+      - run: pnpm tauri android build --apk --target aarch64
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release.apk' | head -1)
+          cp "$apk" "Varden_${TAG#v}_android_arm64.apk"
+          gh release upload "$TAG" "Varden_${TAG#v}_android_arm64.apk" --clobber
