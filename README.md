@@ -7,7 +7,7 @@
 **A desktop GitLab CI/CD variable manager for projects with too many environments.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Platforms](<https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Android%20(planned)-lightgrey>)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20Android-lightgrey)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-core-B7410E?logo=rust&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -83,6 +83,7 @@ Download the installer for your OS from the latest GitHub Release. The desktop b
 - **macOS** (`.dmg`, universal): drag Varden to Applications. If macOS says the app is damaged or from an unidentified developer, run `xattr -dr com.apple.quarantine /Applications/Varden.app` once.
 - **Windows** (`.exe` or `.msi`): if SmartScreen stops the installer, choose **More info → Run anyway**.
 - **Linux**: `.deb`, `.rpm`, or the `.AppImage` (`chmod +x` it first).
+- **Android** (`.apk`, arm64, Android 7+): allow installing from your browser or file manager when asked. Varden locks itself with your fingerprint, face or device PIN when it opens and after a minute in the background. The layout is still the desktop one; a phone layout is next on the roadmap.
 
 ## Build from source
 
@@ -114,7 +115,8 @@ pnpm tauri build
 - [x] v0.3: encrypted snapshots before every apply, History view, restore through drafts
 - [x] v0.4: group variables in every view, with snapshots
 - [ ] Inherited group variables shown inside project views
-- [ ] Android build with biometric unlock
+- [x] Android build with an app lock (fingerprint, face or device PIN)
+- [ ] Phone layout
 - [ ] Kubernetes Secrets and ConfigMaps (namespace as scope) on the same provider-neutral core
 
 ## Contributing

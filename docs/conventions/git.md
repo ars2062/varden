@@ -38,7 +38,19 @@ Releases are cut by [release-please](https://github.com/googleapis/release-pleas
 
 1. Every push to `main` updates an open release PR with the next version (SemVer; pre-1.0 `feat` and breaking changes bump the minor) and `CHANGELOG.md`.
 2. The release PR bumps `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `tauri.conf.json`; merging it tags `vX.Y.Z` and publishes the GitHub Release.
-3. The same workflow then builds macOS (universal `.dmg`), Linux (`.AppImage`, `.deb`, `.rpm`) and Windows (`.exe`, `.msi`) and attaches them. Desktop builds are unsigned for now.
+3. The same workflow then builds macOS (universal `.dmg`), Linux (`.AppImage`, `.deb`, `.rpm`), Windows (`.exe`, `.msi`) and a signed Android arm64 `.apk`, and attaches them. Desktop builds are unsigned for now; the Android job runs only when its signing secrets exist.
+
+Android signing secrets (repository → Settings → Secrets and variables → Actions):
+
+```bash
+keytool -genkeypair -keystore varden.jks -alias varden -keyalg RSA -keysize 4096 -validity 10000
+```
+
+- `ANDROID_KEYSTORE_BASE64`: `base64 -i varden.jks`
+- `ANDROID_KEYSTORE_PASSWORD`: the keystore password (also the key's, in the default PKCS12 format)
+- `ANDROID_KEY_ALIAS`: `varden`
+
+Keep `varden.jks` and its password safe outside the repo: Android only installs updates signed with the same key.
 
 Config: `release-please-config.json`, `.release-please-manifest.json`. After the first release (`0.4.0`), remove `release-as` from the config.
 
