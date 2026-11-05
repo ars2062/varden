@@ -4,7 +4,9 @@ import {
   isAndroid,
   LOCK_AFTER_MS,
   lockMode,
+  readBiometricError,
   shouldLock,
+  unlockErrorText,
 } from './app-lock.util';
 
 describe('shouldLock', () => {
@@ -57,5 +59,38 @@ describe('isAndroid', () => {
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
       ),
     ).toBe(false);
+  });
+});
+
+describe('readBiometricError', () => {
+  it('reads the mobile plugin string form', () => {
+    expect(readBiometricError('[passcodeNotSet] - Device has no lock')).toEqual(
+      { code: 'passcodeNotSet', message: 'Device has no lock' },
+    );
+  });
+
+  it('reads an error object', () => {
+    expect(
+      readBiometricError({ code: 'userCancel', message: 'Canceled' }),
+    ).toEqual({ code: 'userCancel', message: 'Canceled' });
+  });
+
+  it('keeps unknown errors readable', () => {
+    expect(readBiometricError(new Error('boom'))).toEqual({
+      code: undefined,
+      message: 'boom',
+    });
+  });
+});
+
+describe('unlockErrorText', () => {
+  it('explains the common failures in plain words', () => {
+    expect(unlockErrorText({ code: 'userCancel', message: 'x' })).toBe(
+      'Unlock was canceled.',
+    );
+    expect(unlockErrorText({ code: 'biometryLockout', message: 'x' })).toBe(
+      'Too many attempts. Unlock with your device PIN, or try again later.',
+    );
+    expect(unlockErrorText({ code: undefined, message: 'boom' })).toBe('boom');
   });
 });

@@ -11,7 +11,13 @@ import {
 } from 'react';
 
 import { Logo } from '@/components/logo';
-import { isAndroid, lockMode, shouldLock } from '@/utils';
+import {
+  isAndroid,
+  lockMode,
+  readBiometricError,
+  shouldLock,
+  unlockErrorText,
+} from '@/utils';
 
 export type AppLockProps = {
   children: ReactNode;
@@ -70,8 +76,23 @@ export const AppLock = (props: AppLockProps) => {
   const [isBusy, setIsBusy] = useState(false);
   const hiddenAt = useRef<number | null>(null);
   const isProtected = useRef(false);
+  const isOpen = useRef(!isEnabled);
+  const isPrompting = useRef(false);
+
+  const leaveUnprotected = useCallback(() => {
+    isProtected.current = false;
+    isOpen.current = true;
+    setState('unprotected');
+    notifications.show({
+      color: 'yellow',
+      title: 'No screen lock',
+      message: 'Set a screen lock on this device so Varden can lock itself.',
+    });
+  }, []);
 
   const unlock = useCallback(async () => {
+    if (isPrompting.current) return;
+    isPrompting.current = true;
     setIsBusy(true);
     try {
       await authenticate('Unlock Varden', {
@@ -79,41 +100,47 @@ export const AppLock = (props: AppLockProps) => {
         title: 'Unlock Varden',
       });
       setError(null);
+      isOpen.current = true;
       setState('open');
     } catch (e) {
-      setError(String(e));
+      const error = readBiometricError(e);
+      if (error.code === 'passcodeNotSet') leaveUnprotected();
+      else setError(unlockErrorText(error));
     } finally {
+      isPrompting.current = false;
       setIsBusy(false);
     }
-  }, []);
+  }, [leaveUnprotected]);
 
   const lock = useCallback(() => {
     isProtected.current = true;
+    isOpen.current = false;
     setState('locked');
     void unlock();
   }, [unlock]);
 
   useEffect(() => {
     if (!isEnabled) return;
+    let isCancelled = false;
     checkStatus()
       .then((status) => {
-        if (lockMode(status) === 'lock') return lock();
-        setState('unprotected');
-        notifications.show({
-          color: 'yellow',
-          title: 'No screen lock',
-          message:
-            'Set a screen lock on this device so Varden can lock itself.',
-        });
+        if (isCancelled) return;
+        if (lockMode(status) === 'lock') lock();
+        else leaveUnprotected();
       })
-      .catch(lock);
-  }, [isEnabled, lock]);
+      .catch(() => {
+        if (!isCancelled) lock();
+      });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isEnabled, lock, leaveUnprotected]);
 
   useEffect(() => {
     if (!isEnabled) return;
     const onVisibilityChange = () => {
       if (document.hidden) {
-        hiddenAt.current = Date.now();
+        hiddenAt.current = isOpen.current ? Date.now() : null;
         return;
       }
       if (isProtected.current && shouldLock(hiddenAt.current, Date.now()))
