@@ -23,7 +23,7 @@ use crate::snapshots::SnapshotStore;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = commands::builder();
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, desktop))]
     commands::export_bindings();
 
     tauri::Builder::default()
