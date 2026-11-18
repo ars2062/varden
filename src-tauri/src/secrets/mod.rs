@@ -60,6 +60,45 @@ impl SecretStore for Keyring {
     }
 }
 
+/// Keeps secrets in memory after their first read, so the OS store (and its access prompt) is
+/// hit at most once per secret per launch. Failed reads are not cached. Secrets live only in
+/// this process's memory, never on disk.
+pub struct SessionCache<S> {
+    inner: S,
+    cache: Mutex<HashMap<String, String>>,
+}
+
+impl<S: SecretStore> SessionCache<S> {
+    pub fn new(inner: S) -> Self {
+        Self {
+            inner,
+            cache: Mutex::default(),
+        }
+    }
+}
+
+impl<S: SecretStore> SecretStore for SessionCache<S> {
+    fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+        self.inner.set(id, secret)?;
+        self.cache.lock().unwrap().insert(id.into(), secret.into());
+        Ok(())
+    }
+
+    fn get(&self, id: &str) -> Result<String, Error> {
+        if let Some(secret) = self.cache.lock().unwrap().get(id) {
+            return Ok(secret.clone());
+        }
+        let secret = self.inner.get(id)?;
+        self.cache.lock().unwrap().insert(id.into(), secret.clone());
+        Ok(secret)
+    }
+
+    fn delete(&self, id: &str) -> Result<(), Error> {
+        self.cache.lock().unwrap().remove(id);
+        self.inner.delete(id)
+    }
+}
+
 /// In-memory store for tests.
 #[derive(Default)]
 pub struct MemoryStore(Mutex<HashMap<String, String>>);
@@ -82,5 +121,69 @@ impl SecretStore for MemoryStore {
     fn delete(&self, id: &str) -> Result<(), Error> {
         self.0.lock().unwrap().remove(id);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Counts reads and can be told to fail them.
+    #[derive(Default)]
+    struct Counting {
+        inner: MemoryStore,
+        reads: AtomicUsize,
+        is_failing: std::sync::atomic::AtomicBool,
+    }
+
+    impl SecretStore for Counting {
+        fn set(&self, id: &str, secret: &str) -> Result<(), Error> {
+            self.inner.set(id, secret)
+        }
+        fn get(&self, id: &str) -> Result<String, Error> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            if self.is_failing.load(Ordering::SeqCst) {
+                return Err(Error::Keychain("denied".into()));
+            }
+            self.inner.get(id)
+        }
+        fn delete(&self, id: &str) -> Result<(), Error> {
+            self.inner.delete(id)
+        }
+    }
+
+    fn reads(store: &SessionCache<Counting>) -> usize {
+        store.inner.reads.load(Ordering::SeqCst)
+    }
+
+    #[test]
+    fn reads_each_secret_once_per_session() {
+        let store = SessionCache::new(Counting::default());
+        store.inner.inner.set("conn", "glpat-demo").unwrap();
+        assert_eq!(store.get("conn").unwrap(), "glpat-demo");
+        assert_eq!(store.get("conn").unwrap(), "glpat-demo");
+        assert_eq!(reads(&store), 1);
+    }
+
+    #[test]
+    fn set_and_delete_keep_the_cache_in_step() {
+        let store = SessionCache::new(Counting::default());
+        store.set("conn", "first").unwrap();
+        assert_eq!(store.get("conn").unwrap(), "first");
+        assert_eq!(reads(&store), 0);
+        store.delete("conn").unwrap();
+        assert!(matches!(store.get("conn"), Err(Error::NotFound(_))));
+    }
+
+    #[test]
+    fn failed_reads_are_not_cached() {
+        let store = SessionCache::new(Counting::default());
+        store.inner.inner.set("conn", "glpat-demo").unwrap();
+        store.inner.is_failing.store(true, Ordering::SeqCst);
+        assert!(store.get("conn").is_err());
+        store.inner.is_failing.store(false, Ordering::SeqCst);
+        assert_eq!(store.get("conn").unwrap(), "glpat-demo");
     }
 }

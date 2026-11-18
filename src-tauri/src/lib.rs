@@ -17,7 +17,7 @@ use tauri::{Emitter, Manager, RunEvent};
 use crate::commands::AppState;
 use crate::connections::ConnectionStore;
 use crate::exit_guard::ExitGuard;
-use crate::secrets::Keyring;
+use crate::secrets::{Keyring, SessionCache};
 use crate::snapshots::SnapshotStore;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -43,7 +43,7 @@ pub fn run() {
             app.manage(AppState {
                 snapshots: SnapshotStore::new(dir.join("snapshots")),
                 connections: ConnectionStore::new(dir),
-                secrets: Box::new(Keyring),
+                secrets: Box::new(SessionCache::new(Keyring)),
             });
             Ok(())
         })
