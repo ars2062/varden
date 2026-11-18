@@ -80,7 +80,7 @@ The core owns everything sensitive: it calls the GitLab API, keeps tokens in the
 
 Download the installer for your OS from the latest GitHub Release. The desktop builds aren't code-signed yet, so the OS asks before the first launch:
 
-- **macOS** (`.dmg`, universal): drag Varden to Applications. If macOS says the app is damaged or from an unidentified developer, run `xattr -dr com.apple.quarantine /Applications/Varden.app` once.
+- **macOS** (`.dmg`, universal): drag Varden to Applications. If macOS says the app is damaged or from an unidentified developer, run `xattr -dr com.apple.quarantine /Applications/Varden.app` once. Varden reads each token from the Keychain once per launch; choose **Always Allow** at that prompt to stop it repeating.
 - **Windows** (`.exe` or `.msi`): if SmartScreen stops the installer, choose **More info → Run anyway**.
 - **Linux**: `.deb`, `.rpm`, or the `.AppImage` (`chmod +x` it first).
 - **Android** (`.apk`, arm64, Android 7+): allow installing from your browser or file manager when asked. Varden locks itself with your fingerprint, face or device PIN when it opens and after a minute in the background. Its content stays hidden in the app switcher, screenshots and screen recordings. The layout is still the desktop one; a phone layout is next on the roadmap.
