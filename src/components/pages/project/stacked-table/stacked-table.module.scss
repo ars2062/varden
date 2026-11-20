@@ -1,0 +1,47 @@
+// Matches PHONE_QUERY in hooks/is-phone.hook.ts.
+@media (max-width: 47.99em) {
+  .stacked-table {
+    thead {
+      display: none;
+    }
+
+    // Line 1: key, scope, actions (pushed right). Line 2: flags, value.
+    tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px var(--mantine-spacing-xs);
+      padding: var(--mantine-spacing-xs) 4px;
+      border-bottom: 1px solid var(--mantine-color-default-border);
+
+      &::before {
+        content: '';
+        order: 3;
+        flex-basis: 100%;
+      }
+    }
+
+    td {
+      padding: 0;
+      border: 0;
+      min-width: 0;
+
+      &:nth-child(1) {
+        order: 0;
+      }
+      &:nth-child(2) {
+        order: 1;
+      }
+      &:nth-child(5) {
+        order: 2;
+        margin-left: auto;
+      }
+      &:nth-child(3) {
+        order: 4;
+      }
+      &:nth-child(4) {
+        order: 5;
+      }
+    }
+  }
+}

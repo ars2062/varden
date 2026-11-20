@@ -9,6 +9,7 @@ import type { EditorTarget } from '../editor-drawer';
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
 import { RowMenu } from '../row-menu';
+import { StackedTable } from '../stacked-table';
 
 export type ScopeViewProps = {
   variables: VariableMeta[];
@@ -35,7 +36,7 @@ export const ScopeView = (props: ScopeViewProps) => {
           onChange={setEnv}
         />
       </Group>
-      <Table highlightOnHover verticalSpacing="xs">
+      <StackedTable highlightOnHover verticalSpacing="xs">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Key</Table.Th>
@@ -83,7 +84,7 @@ export const ScopeView = (props: ScopeViewProps) => {
             );
           })}
         </Table.Tbody>
-      </Table>
+      </StackedTable>
     </>
   );
 };

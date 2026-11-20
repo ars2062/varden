@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 import { type Change, useReveal, type VariableMeta } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useCollectionRoute, useDrafts } from '@/hooks';
+import { useCollectionRoute, useDrafts, useIsPhone } from '@/hooks';
 
 import { VariableEditor } from '../variable-editor';
 
@@ -55,12 +55,13 @@ const EditorBody = (props: { target: EditorTarget; onClose: () => void }) => {
 /** Right-hand drawer that edits one variable and stores the result as a draft. */
 export const EditorDrawer = (props: EditorDrawerProps) => {
   const { target, onClose } = props;
+  const isPhone = useIsPhone();
   return (
     <Drawer
       opened={!!target}
       onClose={onClose}
       position="right"
-      size="lg"
+      size={isPhone ? '100%' : 'lg'}
       title={
         target?.meta ? (
           <Text fw={600}>

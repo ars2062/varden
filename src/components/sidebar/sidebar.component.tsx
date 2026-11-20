@@ -20,7 +20,7 @@ export const Sidebar = () => {
 
   return (
     <Stack h="100%" gap="xs" p="sm">
-      <Group gap="xs" px="xs" py={4}>
+      <Group gap="xs" px="xs" py={4} visibleFrom="sm">
         <Logo size={26} />
         <Title order={4}>Varden</Title>
       </Group>

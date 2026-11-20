@@ -6,6 +6,7 @@ import { render } from '@/test.utils';
 import { HistoryView } from './history-view.component';
 
 const upsert = vi.fn();
+let isPhone = false;
 const snapshots: SnapshotSummary[] = [
   {
     id: '1764170000000-ab12cd34',
@@ -21,6 +22,7 @@ vi.mock('@/api', () => ({
   useSnapshots: () => ({ data: snapshots, isError: false }),
 }));
 vi.mock('@/hooks', () => ({
+  useIsPhone: () => isPhone,
   useDrafts: () => ({ upsert }),
   useCollectionRoute: () => ({
     connectionId: 'demo',
@@ -40,7 +42,10 @@ const current: VariableMeta = {
 };
 
 describe('HistoryView', () => {
-  beforeEach(() => upsert.mockClear());
+  beforeEach(() => {
+    upsert.mockClear();
+    isPhone = false;
+  });
 
   it('lists the newest snapshot open with its entries', () => {
     render(<HistoryView variables={[current]} />);
@@ -69,6 +74,14 @@ describe('HistoryView', () => {
   it('restores all restorable entries', () => {
     render(<HistoryView variables={[current]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Restore all' }));
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('stacks entries without a table on phones', () => {
+    isPhone = true;
+    render(<HistoryView variables={[current]} />);
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Restore' })[0]);
     expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

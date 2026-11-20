@@ -21,7 +21,7 @@ import {
   type VariableMeta,
 } from '@/api';
 import { ErrorMessage } from '@/components/error-message';
-import { useCollectionRoute, useDrafts } from '@/hooks';
+import { useCollectionRoute, useDrafts, useIsPhone } from '@/hooks';
 import { formatRelative } from '@/utils';
 
 import { restoreChanges } from './history-view.util';
@@ -73,53 +73,110 @@ type SnapshotPanelProps = {
   onRestore: (entries: SnapshotEntryMeta[]) => void;
 };
 
-const SnapshotPanel = (props: SnapshotPanelProps) => {
+type EntryProps = {
+  entry: SnapshotEntryMeta;
+  onRestore: (entries: SnapshotEntryMeta[]) => void;
+};
+
+const StateBadge = (props: { entry: SnapshotEntryMeta }) => {
+  const badge = stateBadges[props.entry.state];
+  return (
+    <Tooltip label={badge.hint}>
+      <Badge variant="light" color={badge.color}>
+        {badge.label}
+      </Badge>
+    </Tooltip>
+  );
+};
+
+const RestoreButton = (props: EntryProps) => {
+  const { entry, onRestore } = props;
+  return (
+    <Button
+      size="compact-sm"
+      variant="subtle"
+      leftSection={<IconRestore size={16} />}
+      disabled={entry.state === 'hidden'}
+      onClick={() => onRestore([entry])}
+    >
+      Restore
+    </Button>
+  );
+};
+
+const EntryTable = (props: SnapshotPanelProps) => {
   const { snapshot, onRestore } = props;
   return (
-    <Stack gap="sm">
-      <Table verticalSpacing={4}>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Key</Table.Th>
-            <Table.Th>Scope</Table.Th>
-            <Table.Th>Before the apply</Table.Th>
-            <Table.Th />
+    <Table verticalSpacing={4}>
+      <Table.Thead>
+        <Table.Tr>
+          <Table.Th>Key</Table.Th>
+          <Table.Th>Scope</Table.Th>
+          <Table.Th>Before the apply</Table.Th>
+          <Table.Th />
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {snapshot.entries.map((entry) => (
+          <Table.Tr key={`${entry.key}@${entry.scope}`}>
+            <Table.Td ff="monospace" fw={600}>
+              {entry.key}
+            </Table.Td>
+            <Table.Td>
+              <Code>{entry.scope}</Code>
+            </Table.Td>
+            <Table.Td>
+              <StateBadge entry={entry} />
+            </Table.Td>
+            <Table.Td ta="right">
+              <RestoreButton entry={entry} onRestore={onRestore} />
+            </Table.Td>
           </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {snapshot.entries.map((entry) => {
-            const badge = stateBadges[entry.state];
-            return (
-              <Table.Tr key={`${entry.key}@${entry.scope}`}>
-                <Table.Td ff="monospace" fw={600}>
-                  {entry.key}
-                </Table.Td>
-                <Table.Td>
-                  <Code>{entry.scope}</Code>
-                </Table.Td>
-                <Table.Td>
-                  <Tooltip label={badge.hint}>
-                    <Badge variant="light" color={badge.color}>
-                      {badge.label}
-                    </Badge>
-                  </Tooltip>
-                </Table.Td>
-                <Table.Td ta="right">
-                  <Button
-                    size="compact-sm"
-                    variant="subtle"
-                    leftSection={<IconRestore size={16} />}
-                    disabled={entry.state === 'hidden'}
-                    onClick={() => onRestore([entry])}
-                  >
-                    Restore
-                  </Button>
-                </Table.Td>
-              </Table.Tr>
-            );
-          })}
-        </Table.Tbody>
-      </Table>
+        ))}
+      </Table.Tbody>
+    </Table>
+  );
+};
+
+const EntryList = (props: SnapshotPanelProps) => {
+  const { snapshot, onRestore } = props;
+  return (
+    <Stack gap={0}>
+      {snapshot.entries.map((entry) => (
+        <Stack
+          key={`${entry.key}@${entry.scope}`}
+          gap={4}
+          py="xs"
+          style={{
+            borderBottom: '1px solid var(--mantine-color-default-border)',
+          }}
+        >
+          <Group gap={6} wrap="nowrap" miw={0}>
+            <Text ff="monospace" fw={600} size="sm" truncate>
+              {entry.key}
+            </Text>
+            <Code>{entry.scope}</Code>
+          </Group>
+          <Group justify="space-between">
+            <StateBadge entry={entry} />
+            <RestoreButton entry={entry} onRestore={onRestore} />
+          </Group>
+        </Stack>
+      ))}
+    </Stack>
+  );
+};
+
+const SnapshotPanel = (props: SnapshotPanelProps) => {
+  const { snapshot, onRestore } = props;
+  const isPhone = useIsPhone();
+  return (
+    <Stack gap="sm">
+      {isPhone ? (
+        <EntryList snapshot={snapshot} onRestore={onRestore} />
+      ) : (
+        <EntryTable snapshot={snapshot} onRestore={onRestore} />
+      )}
       <Group justify="flex-end">
         <Button
           variant="light"

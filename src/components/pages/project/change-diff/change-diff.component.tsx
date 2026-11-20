@@ -5,6 +5,7 @@ import {
   Code,
   Group,
   Paper,
+  Stack,
   Text,
   Tooltip,
 } from '@mantine/core';
@@ -12,7 +13,7 @@ import { IconArrowRight, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 
 import type { Change, VariableMeta } from '@/api';
-import { changeTarget } from '@/hooks';
+import { changeTarget, useIsPhone } from '@/hooks';
 import { snapshotTime } from '@/utils';
 
 import { draftColors } from '../draft-badge';
@@ -59,47 +60,93 @@ const NewValue = (props: { value: string | null }) => {
   );
 };
 
+const Details = (props: { change: Change; current?: VariableMeta }) => {
+  const { change, current } = props;
+  return (
+    <Group gap="xs" flex={1}>
+      {current && <RevealValue meta={current} />}
+      {change.type === 'copy' && (
+        <Text size="sm" c="dimmed">
+          value copied from <Code>{change.fromScope}</Code> when applied
+        </Text>
+      )}
+      {change.type === 'restore' && (
+        <RestoreNote snapshotId={change.snapshotId} />
+      )}
+      {(change.type === 'create' || change.type === 'update') && (
+        <>
+          {current && <IconArrowRight size={16} />}
+          <FlagBadges
+            kind={change.var.meta.kind}
+            flags={change.var.meta.flags}
+          />
+          <NewValue value={change.var.value} />
+        </>
+      )}
+    </Group>
+  );
+};
+
+const Discard = (props: { onDiscard: () => void }) => (
+  <Tooltip label="Discard this change">
+    <ActionIcon
+      variant="subtle"
+      color="gray"
+      aria-label="Discard this change"
+      onClick={props.onDiscard}
+    >
+      <IconX size={16} />
+    </ActionIcon>
+  </Tooltip>
+);
+
+/** One drafted change: what it targets and what it will do. Stacks onto two lines on phones. */
 export const ChangeDiff = (props: ChangeDiffProps) => {
   const { change, current, onDiscard } = props;
   const { key, scope } = changeTarget(change);
+  const isPhone = useIsPhone();
+  const badge = (
+    <Badge
+      color={draftColors[change.type]}
+      variant="light"
+      w={isPhone ? undefined : 88}
+      style={{ flexShrink: 0 }}
+    >
+      {change.type}
+    </Badge>
+  );
+  const target = (
+    <Group gap={6} w={isPhone ? undefined : 260} miw={0} wrap="nowrap">
+      <Text ff="monospace" size="sm" fw={600} truncate>
+        {key}
+      </Text>
+      <Code>{scope}</Code>
+    </Group>
+  );
+
+  if (isPhone)
+    return (
+      <Paper withBorder p="sm">
+        <Stack gap="xs">
+          <Group justify="space-between" wrap="nowrap">
+            <Group gap="xs" wrap="nowrap" miw={0}>
+              {badge}
+              {target}
+            </Group>
+            <Discard onDiscard={onDiscard} />
+          </Group>
+          <Details change={change} current={current} />
+        </Stack>
+      </Paper>
+    );
+
   return (
     <Paper withBorder p="sm">
       <Group wrap="nowrap" align="flex-start">
-        <Badge color={draftColors[change.type]} variant="light" w={88}>
-          {change.type}
-        </Badge>
-        <Group gap={6} w={260} wrap="nowrap">
-          <Text ff="monospace" size="sm" fw={600} truncate>
-            {key}
-          </Text>
-          <Code>{scope}</Code>
-        </Group>
-        <Group gap="xs" flex={1}>
-          {current && <RevealValue meta={current} />}
-          {change.type === 'copy' && (
-            <Text size="sm" c="dimmed">
-              value copied from <Code>{change.fromScope}</Code> when applied
-            </Text>
-          )}
-          {change.type === 'restore' && (
-            <RestoreNote snapshotId={change.snapshotId} />
-          )}
-          {(change.type === 'create' || change.type === 'update') && (
-            <>
-              {current && <IconArrowRight size={16} />}
-              <FlagBadges
-                kind={change.var.meta.kind}
-                flags={change.var.meta.flags}
-              />
-              <NewValue value={change.var.value} />
-            </>
-          )}
-        </Group>
-        <Tooltip label="Discard this change">
-          <ActionIcon variant="subtle" color="gray" onClick={onDiscard}>
-            <IconX size={16} />
-          </ActionIcon>
-        </Tooltip>
+        {badge}
+        {target}
+        <Details change={change} current={current} />
+        <Discard onDiscard={onDiscard} />
       </Group>
     </Paper>
   );

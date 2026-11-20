@@ -12,6 +12,8 @@ export * from './row-menu';
 export * from './scope-compare';
 export * from './scope-matrix';
 export * from './scope-view';
+export * from './stacked-table';
 export * from './unsaved-guard';
 export * from './variable-editor';
 export * from './variable-list';
+export * from './view-tabs';

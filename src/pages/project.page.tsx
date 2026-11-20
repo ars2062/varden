@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Badge,
   Button,
   Group,
@@ -20,21 +21,22 @@ import {
   EditorDrawer,
   type EditorTarget,
   HistoryView,
+  type ProjectView as View,
   ReviewView,
   ScopeCompare,
   ScopeMatrix,
   ScopeView,
   UnsavedGuard,
   VariableList,
+  ViewTabs,
 } from '@/components/pages/project';
 import {
   DraftsProvider,
   useCollectionRoute,
   useDrafts,
+  useIsPhone,
   useRecentCollections,
 } from '@/hooks';
-
-type View = 'matrix' | 'list' | 'scope' | 'compare' | 'history' | 'review';
 
 const views = [
   { value: 'matrix', label: 'Matrix' },
@@ -117,9 +119,44 @@ const ProjectHeader = () => {
   const navigate = useNavigate();
   const drafts = useDrafts();
   const { collection } = useCollectionRoute();
+  const isPhone = useIsPhone();
   const path = searchParams.get('path') ?? '';
   const go = (next: string) =>
     navigate(`../${next}?${searchParams}`, { relative: 'path' });
+
+  if (isPhone)
+    return (
+      <Group justify="space-between" wrap="nowrap">
+        <Stack gap={0} miw={0}>
+          <Group gap="xs" wrap="nowrap">
+            <Title order={4} lineClamp={1}>
+              {path.split('/').pop()}
+            </Title>
+            {collection.kind === 'group' && (
+              <Badge variant="light" color="grape" size="sm">
+                group
+              </Badge>
+            )}
+          </Group>
+          <Text size="xs" c="dimmed" truncate>
+            {path}
+          </Text>
+        </Stack>
+        <ActionIcon
+          variant="default"
+          size="lg"
+          aria-label="Search variables"
+          onClick={() => spotlight.open()}
+        >
+          <IconSearch size={18} />
+        </ActionIcon>
+        <ViewTabs
+          view={view}
+          reviewCount={drafts.changes.length}
+          onChange={go}
+        />
+      </Group>
+    );
 
   return (
     <Group justify="space-between" wrap="nowrap">
@@ -171,6 +208,7 @@ const ProjectHeader = () => {
 
 export default function ProjectPage() {
   const route = useCollectionRoute();
+  const isPhone = useIsPhone();
   const [searchParams] = useSearchParams();
   const { remember } = useRecentCollections();
   const path = searchParams.get('path') ?? '';
@@ -183,7 +221,7 @@ export default function ProjectPage() {
     <DraftsProvider
       key={`${route.connectionId}/${route.collection.kind}/${route.collection.id}`}
     >
-      <Stack gap="lg">
+      <Stack gap="lg" pb={isPhone ? 72 : 0}>
         <ProjectHeader />
         <ProjectView />
         <UnsavedGuard />

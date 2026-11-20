@@ -10,6 +10,7 @@ import type { EditorTarget } from '../editor-drawer';
 import { FlagBadges } from '../flag-badges';
 import { RevealValue } from '../reveal-value';
 import { RowMenu } from '../row-menu';
+import { StackedTable } from '../stacked-table';
 import { filterVariables, type ListFilter } from './variable-list.util';
 
 export type VariableListProps = {
@@ -67,14 +68,14 @@ export const VariableList = (props: VariableListProps) => {
           ]}
         />
       </Group>
-      <Table highlightOnHover verticalSpacing="xs">
+      <StackedTable highlightOnHover verticalSpacing="xs">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Key</Table.Th>
             <Table.Th>Scope</Table.Th>
             <Table.Th>Flags</Table.Th>
             <Table.Th>Value</Table.Th>
-            <Table.Th w={110} />
+            <Table.Th w={140} />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -118,7 +119,7 @@ export const VariableList = (props: VariableListProps) => {
             );
           })}
         </Table.Tbody>
-      </Table>
+      </StackedTable>
       {rows.length === 0 && (
         <Text c="dimmed" ta="center" py="xl">
           No variables match.
