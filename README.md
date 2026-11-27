@@ -60,6 +60,14 @@ All screenshots use demo data.
 
 ![Review](docs/images/review.png)
 
+**On a phone:** the same app, laid out for a narrow screen: a menu button for instances, bottom tabs for the views, and variable rows on two lines.
+
+<p align="center">
+  <img src="docs/images/phone-matrix.png" width="250" alt="Matrix on a phone">
+  <img src="docs/images/phone-list.png" width="250" alt="List on a phone">
+  <img src="docs/images/phone-review.png" width="250" alt="Review on a phone">
+</p>
+
 ## How it works
 
 ```mermaid
@@ -83,7 +91,7 @@ Download the installer for your OS from the latest GitHub Release. The desktop b
 - **macOS** (`.dmg`, universal): drag Varden to Applications. If macOS says the app is damaged or from an unidentified developer, run `xattr -dr com.apple.quarantine /Applications/Varden.app` once. Varden reads each token from the Keychain once per launch; choose **Always Allow** at that prompt to stop it repeating.
 - **Windows** (`.exe` or `.msi`): if SmartScreen stops the installer, choose **More info → Run anyway**.
 - **Linux**: `.deb`, `.rpm`, or the `.AppImage` (`chmod +x` it first).
-- **Android** (`.apk`, arm64, Android 7+): allow installing from your browser or file manager when asked. Varden locks itself with your fingerprint, face or device PIN when it opens and after a minute in the background. Its content stays hidden in the app switcher, screenshots and screen recordings. The layout is still the desktop one; a phone layout is next on the roadmap.
+- **Android** (`.apk`, arm64, Android 7+): allow installing from your browser or file manager when asked. Varden locks itself with your fingerprint, face or device PIN when it opens and after a minute in the background. Its content stays hidden in the app switcher, screenshots and screen recordings. The layout adapts to the phone screen.
 
 ## Build from source
 
@@ -116,7 +124,7 @@ pnpm tauri build
 - [x] v0.4: group variables in every view, with snapshots
 - [ ] Inherited group variables shown inside project views
 - [x] Android build with an app lock (fingerprint, face or device PIN)
-- [ ] Phone layout
+- [x] Responsive layout for phones and narrow windows
 - [ ] Kubernetes Secrets and ConfigMaps (namespace as scope) on the same provider-neutral core
 
 ## Contributing
