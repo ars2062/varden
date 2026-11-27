@@ -1,8 +1,9 @@
 import {
+  AppShell,
   Badge,
+  Box,
   Drawer,
   NavLink,
-  Paper,
   SimpleGrid,
   Stack,
   Text,
@@ -56,21 +57,31 @@ const Tab = (props: TabProps) => {
       c={isActive ? 'var(--mantine-primary-color-filled)' : 'dimmed'}
     >
       <Stack gap={2} align="center">
-        {icon}
-        <Text size="xs" fw={isActive ? 600 : 400} span>
-          {label}
+        <Box pos="relative">
+          {icon}
           {!!badge && (
-            <Badge size="xs" circle color="orange" ml={4}>
+            <Badge
+              size="xs"
+              circle
+              color="orange"
+              pos="absolute"
+              top={-6}
+              right={-14}
+              aria-label={`${badge} pending`}
+            >
               {badge}
             </Badge>
           )}
+        </Box>
+        <Text size="xs" fw={isActive ? 600 : 400} span>
+          {label}
         </Text>
       </Stack>
     </UnstyledButton>
   );
 };
 
-/** Phone navigation between a project's views, pinned to the bottom of the screen. */
+/** Phone navigation between a project's views, rendered as the app shell's footer. */
 export const ViewTabs = (props: ViewTabsProps) => {
   const { view, reviewCount, onChange } = props;
   const [isMoreOpen, more] = useDisclosure(false);
@@ -86,14 +97,10 @@ export const ViewTabs = (props: ViewTabsProps) => {
 
   return (
     <>
-      <Paper
-        pos="fixed"
-        bottom={0}
-        left={0}
-        right={0}
-        withBorder
-        radius={0}
-        style={{ zIndex: 150, paddingBottom: 'env(safe-area-inset-bottom)' }}
+      <AppShell.Footer
+        component="nav"
+        aria-label="Project views"
+        pb="env(safe-area-inset-bottom)"
       >
         <SimpleGrid cols={5} spacing={0}>
           {tab('matrix', 'Matrix', <IconLayoutGrid size={20} />)}
@@ -107,13 +114,19 @@ export const ViewTabs = (props: ViewTabsProps) => {
             onClick={more.open}
           />
         </SimpleGrid>
-      </Paper>
+      </AppShell.Footer>
       <Drawer
         opened={isMoreOpen}
         onClose={more.close}
         position="bottom"
         size="auto"
         title="More views"
+        styles={{
+          body: {
+            paddingBottom:
+              'calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom))',
+          },
+        }}
       >
         {moreViews.map((m) => (
           <NavLink

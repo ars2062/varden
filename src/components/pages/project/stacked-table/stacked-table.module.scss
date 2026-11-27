@@ -1,11 +1,9 @@
-// Matches PHONE_QUERY in hooks/is-phone.hook.ts.
 @media (max-width: 47.99em) {
   .stacked-table {
     thead {
       display: none;
     }
 
-    // Line 1: key, scope, actions (pushed right). Line 2: flags, value.
     tr {
       display: flex;
       flex-wrap: wrap;

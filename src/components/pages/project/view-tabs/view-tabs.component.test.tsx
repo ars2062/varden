@@ -1,18 +1,29 @@
+import { AppShell } from '@mantine/core';
 import { fireEvent, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
 
-import { render } from '@/test.utils';
+import { render as renderPlain } from '@/test.utils';
 
 import { ViewTabs } from './view-tabs.component';
 
+const render = (ui: ReactElement) => renderPlain(<AppShell>{ui}</AppShell>);
+
 describe('ViewTabs', () => {
+  it('is a labelled navigation landmark', () => {
+    render(<ViewTabs view="matrix" reviewCount={0} onChange={vi.fn()} />);
+    expect(
+      screen.getByRole('navigation', { name: 'Project views' }),
+    ).toBeInTheDocument();
+  });
+
   it('shows the main views and the review count', () => {
     render(<ViewTabs view="matrix" reviewCount={3} onChange={vi.fn()} />);
     for (const name of ['Matrix', 'List', 'Review', 'History', 'More'])
       expect(
         screen.getByRole('button', { name: new RegExp(name) }),
       ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Review/ })).toHaveTextContent(
-      '3',
+    expect(screen.getByRole('button', { name: /Review/ })).toHaveAccessibleName(
+      /3 pending/,
     );
   });
 

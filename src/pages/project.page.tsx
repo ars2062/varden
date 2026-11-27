@@ -208,7 +208,6 @@ const ProjectHeader = () => {
 
 export default function ProjectPage() {
   const route = useCollectionRoute();
-  const isPhone = useIsPhone();
   const [searchParams] = useSearchParams();
   const { remember } = useRecentCollections();
   const path = searchParams.get('path') ?? '';
@@ -221,7 +220,7 @@ export default function ProjectPage() {
     <DraftsProvider
       key={`${route.connectionId}/${route.collection.kind}/${route.collection.id}`}
     >
-      <Stack gap="lg" pb={isPhone ? 72 : 0}>
+      <Stack gap="lg">
         <ProjectHeader />
         <ProjectView />
         <UnsavedGuard />

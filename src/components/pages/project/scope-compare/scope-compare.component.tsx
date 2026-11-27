@@ -1,7 +1,9 @@
 import {
   Badge,
+  Box,
   Button,
   Checkbox,
+  Flex,
   Group,
   Paper,
   Select,
@@ -109,25 +111,31 @@ export const ScopeCompare = (props: ScopeCompareProps) => {
 
   return (
     <Stack gap="lg">
-      <Group align="flex-end">
+      <Flex
+        direction={{ base: 'column', sm: 'row' }}
+        align={{ base: 'stretch', sm: 'flex-end' }}
+        gap="md"
+      >
         <Select
           label="Compare"
           data={scopes}
           value={a}
           onChange={setA}
           allowDeselect={false}
-          w={200}
+          w={{ base: '100%', sm: 200 }}
         />
-        <IconArrowRight size={18} style={{ marginBottom: 10 }} />
+        <Box visibleFrom="sm" mb={10}>
+          <IconArrowRight size={18} />
+        </Box>
         <Select
           label="with"
           data={scopes}
           value={b}
           onChange={setB}
           allowDeselect={false}
-          w={200}
+          w={{ base: '100%', sm: 200 }}
         />
-      </Group>
+      </Flex>
       {diff && (
         <>
           <Group gap="xs">
@@ -150,7 +158,12 @@ export const ScopeCompare = (props: ScopeCompareProps) => {
             )}
           </Group>
           <Paper withBorder p="md">
-            <Group justify="space-between">
+            <Flex
+              direction={{ base: 'column', sm: 'row' }}
+              justify="space-between"
+              align={{ base: 'stretch', sm: 'center' }}
+              gap="md"
+            >
               <Stack gap={4}>
                 <Text fw={600}>
                   Clone {a} → {b}
@@ -173,7 +186,7 @@ export const ScopeCompare = (props: ScopeCompareProps) => {
               >
                 Queue copies
               </Button>
-            </Group>
+            </Flex>
           </Paper>
           {sections
             .filter((section) => section.rows.length > 0)

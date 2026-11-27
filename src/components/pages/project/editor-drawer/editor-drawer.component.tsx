@@ -62,6 +62,12 @@ export const EditorDrawer = (props: EditorDrawerProps) => {
       onClose={onClose}
       position="right"
       size={isPhone ? '100%' : 'lg'}
+      styles={{
+        body: {
+          paddingBottom:
+            'calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom))',
+        },
+      }}
       title={
         target?.meta ? (
           <Text fw={600}>

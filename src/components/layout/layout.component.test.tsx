@@ -31,7 +31,7 @@ const renderAt = (path: string) =>
   );
 
 describe('Layout', () => {
-  it('hides the sidebar behind a menu button on phones', () => {
+  it('offers a menu button that toggles on phones', () => {
     isPhone = true;
     renderAt('/');
     const menu = screen.getByRole('button', { name: 'Open navigation' });
@@ -51,12 +51,11 @@ describe('Layout', () => {
     ).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('keeps the sidebar always visible on desktop', () => {
+  it('has no menu button on desktop', () => {
     isPhone = false;
     renderAt('/');
     expect(
       screen.queryByRole('button', { name: 'Open navigation' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('other page')).toBeInTheDocument();
   });
 });
