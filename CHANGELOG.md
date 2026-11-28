@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/ars2062/varden/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **core:** give android a proper adaptive launcher icon ([5646507](https://github.com/ars2062/varden/commit/5646507b41f812bc82e7ae2c5085e56735a10f4e))
+
 ## [0.4.0](https://github.com/ars2062/varden/compare/v0.1.0...v0.4.0) (2026-11-28)
 
 
