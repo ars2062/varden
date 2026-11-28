@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/ars2062/varden/compare/v0.4.1...v0.4.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **core:** link the windows manifest into test binaries ([416d634](https://github.com/ars2062/varden/commit/416d6349a94922c652500c394ce40e71ee4c496c))
+* **core:** link the windows manifest into test binaries ([730c4d5](https://github.com/ars2062/varden/commit/730c4d56b572907b0ec9719ae1ff78c6124199f1))
+
 ## [0.4.1](https://github.com/ars2062/varden/compare/v0.4.0...v0.4.1) (2026-11-28)
 
 
