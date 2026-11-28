@@ -62,7 +62,7 @@ export const ScopeBadge = (props: ScopeBadgeProps) => {
 - **Sass modules only for what Mantine can't express** (e.g. the sticky matrix column): BEM, nested with `&__element` / `&--modifier`, accessed as `styles['block__element']`, colours and radii from Mantine CSS variables (`var(--mantine-color-body)`), never hex values.
 - Monospace input text: `styles={monoInput}` from `@/theme` (keeps the label in the UI font).
 - Component tests render through `render` from `@/test.utils`, which wraps the Mantine provider.
-- App icon: edit `src-tauri/icons/app-icon.svg`, then regenerate every size with `pnpm tauri icon src-tauri/icons/app-icon.svg` (delete the generated `ios/` folder). The in-app mark is `components/logo`.
+- App icon: edit `src-tauri/icons/app-icon.svg` and its Android layers (`app-icon-android-bg.svg`, `-fg.svg`, `-mono.svg`: background, glyph within the centre 66% safe zone, themed-icon mask), then regenerate every size from the manifest with `pnpm tauri icon src-tauri/icons/app-icon.json` (delete the generated `ios/` folder). The in-app mark is `components/logo`.
 
 ## App folders
 
