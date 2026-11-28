@@ -1,6 +1,6 @@
 # Agent guide — Varden
 
-Tauri 2 app (Rust core in `src-tauri/`, React + TypeScript UI in `src/`) for managing GitLab CI/CD variables across environment scopes. Targets macOS, Linux and Android.
+Tauri 2 app (Rust core in `src-tauri/`, React + TypeScript UI in `src/`) for managing GitLab CI/CD variables across environment scopes. Targets macOS, Linux, Windows and Android.
 This file is a **router**: find your task below and read only the linked doc. Don't scan the repo to rediscover conventions.
 
 ## Rules for agents
