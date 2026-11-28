@@ -52,7 +52,7 @@ keytool -genkeypair -keystore varden.jks -alias varden -keyalg RSA -keysize 4096
 
 Keep `varden.jks` and its password safe outside the repo: Android only installs updates signed with the same key.
 
-Config: `release-please-config.json`, `.release-please-manifest.json`. After the first release (`0.4.0`), remove `release-as` from the config.
+Config: `release-please-config.json`, `.release-please-manifest.json`.
 
 ## CI (GitHub Actions)
 
