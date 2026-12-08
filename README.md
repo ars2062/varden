@@ -44,6 +44,14 @@ All screenshots use demo data.
 
 ![Matrix view](docs/images/matrix.png)
 
+**Variable transfers:** select saved variables to copy or export, with separate value-only copying and keyboard shortcuts.
+
+![Variable transfer controls](docs/images/variable-transfer.png)
+
+**Paste preview:** preserve scopes, types and flags; choose whether to overwrite existing variables before staging review drafts.
+
+![Paste variables preview](docs/images/paste-variables.png)
+
 **`.env` file variables:** a file variable edited entry by entry.
 
 ![Editor drawer with the .env Entries tab](docs/images/editor-dotenv.png)
