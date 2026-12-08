@@ -93,3 +93,10 @@ src-tauri/src/
 - Provider-neutral first: `model/` knows nothing about GitLab. GitLab field names (`environment_scope`, `variable_type`) stay inside `backend/gitlab/`.
 - Types shared with the UI are exported with `tauri-specta` into `src/api/generated/bindings.ts` (committed). Regenerate with `pnpm bindings` (also runs on every `pnpm tauri dev`); don't hand-write mirrors.
 - New command: add it to `commands/handlers.rs` (thin, delegates to `AppState`), register it in `commands::builder()`, run `pnpm bindings`.
+
+## Variable transfers
+
+- Full-variable copy/paste uses immutable session-only Rust batches, not the system clipboard. UI drafts carry a batch ID and metadata, never transferred values. A new copy must not change earlier paste drafts.
+- Paste/import preserves keys, scopes, kinds and flags; it stages drafts for Review. Existing destination variables require explicit overwrite approval; existing drafts are skipped. Normal conflict checks and encrypted pre-apply snapshots still apply.
+- Import/export uses versioned, password-encrypted `.varden` archives (Argon2id, XChaCha20-Poly1305); plaintext exports are not supported. Archive parsing is bounded to 16 MiB and errors must not echo file contents or passwords. Hidden/unavailable values cannot be transferred.
+- Copy value is an explicit disclosure to the native system clipboard, with a plaintext/history warning; the command returns no value. Full copy and value-only copy have distinct shortcuts. Project shortcuts ignore text inputs and open dialogs: Ctrl/⌘+Shift+C/V copies/pastes variables, Ctrl/⌘+Alt+C copies one value, Ctrl/⌘+Shift+E/I exports/imports.

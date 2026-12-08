@@ -70,6 +70,14 @@ const Details = (props: { change: Change; current?: VariableMeta }) => {
           value copied from <Code>{change.fromScope}</Code> when applied
         </Text>
       )}
+      {change.type === 'transfer' && (
+        <>
+          <FlagBadges kind={change.meta.kind} flags={change.meta.flags} />
+          <Text size="sm" c="dimmed">
+            Copied or imported value held securely in Varden
+          </Text>
+        </>
+      )}
       {change.type === 'restore' && (
         <RestoreNote snapshotId={change.snapshotId} />
       )}

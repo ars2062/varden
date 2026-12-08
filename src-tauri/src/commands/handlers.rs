@@ -111,3 +111,83 @@ pub fn set_unsaved(guard: State<'_, ExitGuard>, unsaved: bool) {
 pub fn quit(app: AppHandle) {
     app.exit(0);
 }
+
+/// Captures saved variables in the app-private clipboard without exposing their values.
+#[tauri::command]
+#[specta::specta]
+pub async fn copy_variables(
+    state: State<'_, AppState>,
+    connection_id: String,
+    collection: Collection,
+    targets: Vec<VariableMeta>,
+) -> Result<crate::transfers::TransferSummary, Error> {
+    let variables = state
+        .transfer_variables(&connection_id, &collection, &targets)
+        .await?;
+    state.transfers.insert(variables, true)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn variable_clipboard(
+    state: State<'_, AppState>,
+) -> Result<Option<crate::transfers::TransferSummary>, Error> {
+    state.transfers.clipboard()
+}
+
+/// Explicitly discloses one saved value to the system clipboard, never to the renderer.
+#[tauri::command]
+#[specta::specta]
+pub async fn copy_variable_value(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    connection_id: String,
+    collection: Collection,
+    target: VariableMeta,
+) -> Result<(), Error> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let mut variables = state
+        .transfer_variables(&connection_id, &collection, &[target])
+        .await?;
+    let var = variables
+        .pop()
+        .ok_or_else(|| Error::Internal("Missing variable.".into()))?;
+    if var.meta.flags.hidden {
+        return Err(Error::Validation("Hidden values cannot be copied.".into()));
+    }
+    let value = var
+        .value
+        .ok_or_else(|| Error::Validation("Value unavailable.".into()))?;
+    app.clipboard()
+        .write_secret(value)
+        .map_err(|_| Error::Internal("Could not write to the system clipboard.".into()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn export_variables(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    connection_id: String,
+    collection: Collection,
+    targets: Vec<VariableMeta>,
+    password: String,
+) -> Result<bool, Error> {
+    let variables = state
+        .transfer_variables(&connection_id, &collection, &targets)
+        .await?;
+    crate::transfers::save_archive(app, variables, password).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn import_variables(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<Option<crate::transfers::TransferSummary>, Error> {
+    crate::transfers::open_archive(app, password)
+        .await?
+        .map(|variables| state.transfers.insert(variables, false))
+        .transpose()
+}

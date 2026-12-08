@@ -16,6 +16,13 @@ export const commands = {
 	applyChanges: (connectionId: string, collection: Collection, changes: Change[], options?: InvokeOptions) => __TAURI_INVOKE<ChangeResult[]>("apply_changes", { connectionId, collection, changes }, options),
 	/**  Lists the project's snapshots, newest first. Never includes values. */
 	listSnapshots: (connectionId: string, collection: Collection, options?: InvokeOptions) => __TAURI_INVOKE<SnapshotSummary[]>("list_snapshots", { connectionId, collection }, options),
+	/**  Captures saved variables in the app-private clipboard without exposing their values. */
+	copyVariables: (connectionId: string, collection: Collection, targets: VariableMeta[], options?: InvokeOptions) => __TAURI_INVOKE<TransferSummary>("copy_variables", { connectionId, collection, targets }, options),
+	variableClipboard: (options?: InvokeOptions) => __TAURI_INVOKE<TransferSummary | null>("variable_clipboard", undefined, options),
+	/**  Explicitly discloses one saved value to the system clipboard, never to the renderer. */
+	copyVariableValue: (connectionId: string, collection: Collection, target: VariableMeta, options?: InvokeOptions) => __TAURI_INVOKE<null>("copy_variable_value", { connectionId, collection, target }, options),
+	exportVariables: (connectionId: string, collection: Collection, targets: VariableMeta[], password: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_variables", { connectionId, collection, targets, password }, options),
+	importVariables: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<TransferSummary | null>("import_variables", { password }, options),
 	/**  Tells the core whether quitting now would discard drafts. */
 	setUnsaved: (unsaved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_unsaved", { unsaved }, options),
 	/**  Quits the app after the user confirmed discarding drafts. */
@@ -30,6 +37,8 @@ export type Change = { type: "create"; var: Variable } | { type: "update"; var: 
  *  `base_version` is `None` when the target must not exist yet.
  */
 { type: "copy"; key: string; fromScope: string; toScope: string; baseVersion: string | null } | 
+/**  Stages an immutable in-memory copy or import without exposing its value. */
+{ type: "transfer"; transferId: string; meta: VariableMeta; baseVersion: string | null } | 
 /**
  *  Puts `(key, scope)` back to what snapshot `snapshot_id` recorded; the core reads the
  *  recorded value at apply time. `base_version` is `None` when the variable is absent now.
@@ -108,6 +117,11 @@ export type SnapshotSummary = {
 	 */
 	takenAtMs: number,
 	entries: SnapshotEntryMeta[],
+};
+
+export type TransferSummary = {
+	id: string,
+	variables: VariableMeta[],
 };
 
 export type Variable = {

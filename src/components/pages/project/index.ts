@@ -16,4 +16,5 @@ export * from './stacked-table';
 export * from './unsaved-guard';
 export * from './variable-editor';
 export * from './variable-list';
+export * from './variable-transfer';
 export * from './view-tabs';

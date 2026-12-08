@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::{Issue, Variable};
+use super::{Issue, Variable, VariableMeta};
 use crate::error::Error;
 
 /// A drafted edit. `base_version` is the [`super::VariableMeta::version`] the edit was made against.
@@ -30,6 +30,12 @@ pub enum Change {
         key: String,
         from_scope: String,
         to_scope: String,
+        base_version: Option<String>,
+    },
+    /// Stages an immutable in-memory copy or import without exposing its value.
+    Transfer {
+        transfer_id: String,
+        meta: VariableMeta,
         base_version: Option<String>,
     },
     /// Puts `(key, scope)` back to what snapshot `snapshot_id` recorded; the core reads the

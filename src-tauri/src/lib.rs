@@ -11,6 +11,7 @@ pub mod exit_guard;
 pub mod model;
 pub mod secrets;
 pub mod snapshots;
+pub mod transfers;
 
 use tauri::{Emitter, Manager, RunEvent};
 
@@ -27,6 +28,9 @@ pub fn run() {
     commands::export_bindings();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .invoke_handler(builder.invoke_handler())
         .manage(ExitGuard::default())
         .setup(|app| {
@@ -41,6 +45,7 @@ pub fn run() {
             }
             let dir = app.path().app_data_dir()?;
             app.manage(AppState {
+                transfers: Default::default(),
                 snapshots: SnapshotStore::new(dir.join("snapshots")),
                 connections: ConnectionStore::new(dir),
                 secrets: Box::new(SessionCache::new(Keyring)),

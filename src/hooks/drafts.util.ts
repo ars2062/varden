@@ -6,6 +6,8 @@ export const changeTarget = (change: Change) => {
     case 'delete':
     case 'restore':
       return { key: change.key, scope: change.scope };
+    case 'transfer':
+      return { key: change.meta.key, scope: change.meta.scope };
     case 'copy':
       return { key: change.key, scope: change.toScope };
     default:
@@ -21,7 +23,11 @@ const isTarget = (change: Change, key: string, scope: string) => {
 /** Merges `next` into an earlier draft for the same target, keeping what was loaded from the server. */
 const merge = (previous: Change, next: Change): Change | null => {
   const base = previous.type === 'create' ? null : previous.baseVersion;
-  if (next.type === 'copy' || next.type === 'restore')
+  if (
+    next.type === 'copy' ||
+    next.type === 'restore' ||
+    next.type === 'transfer'
+  )
     return { ...next, baseVersion: base };
   if (base === null) {
     return next.type === 'delete' ? null : { type: 'create', var: next.var };
@@ -84,7 +90,11 @@ export const rebaseDraft = (
 ): Change[] =>
   drafts.flatMap((draft): Change[] => {
     if (!isTarget(draft, key, scope)) return [draft];
-    if (draft.type === 'copy' || draft.type === 'restore')
+    if (
+      draft.type === 'copy' ||
+      draft.type === 'restore' ||
+      draft.type === 'transfer'
+    )
       return [{ ...draft, baseVersion: currentVersion }];
     if (draft.type === 'delete') {
       return currentVersion === null

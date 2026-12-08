@@ -25,6 +25,7 @@ fn fixture_with(secrets: Box<dyn SecretStore>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     Fixture {
         state: AppState {
+            transfers: Default::default(),
             connections: ConnectionStore::new(dir.path().into()),
             secrets,
             snapshots: SnapshotStore::new(dir.path().join("snapshots")),
@@ -450,4 +451,95 @@ async fn group_apply_snapshots_under_group() {
     );
     assert_eq!(f.state.list_snapshots(&id, &group).unwrap().len(), 1);
     assert!(f.state.list_snapshots(&id, &P7).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn transfer_reads_saved_values_and_rejects_stale_selection() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let connection = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    let targets = f.state.list_variables(&connection.id, &P7).await.unwrap();
+    let variables = f
+        .state
+        .transfer_variables(&connection.id, &P7, &targets)
+        .await
+        .unwrap();
+    let copied = f.state.transfers.insert(variables, true).unwrap();
+    assert!(
+        !serde_json::to_string(&copied)
+            .unwrap()
+            .contains("https://example.test")
+    );
+    let mut stale = targets;
+    stale[0].version = "stale".into();
+    assert!(matches!(
+        f.state
+            .transfer_variables(&connection.id, &P7, &stale)
+            .await,
+        Err(Error::Conflict(_))
+    ));
+    assert_eq!(writes(&server).await, 0);
+}
+
+#[tokio::test]
+async fn transfer_apply_uses_destination_conflicts_and_snapshots() {
+    let f = fixture();
+    let server = gitlab(200).await;
+    let connection = f
+        .state
+        .add_connection("Demo".into(), server.uri(), "glpat-demo".into(), None)
+        .await
+        .unwrap();
+    let targets = f.state.list_variables(&connection.id, &P7).await.unwrap();
+    let source = Variable::new(
+        "API_URL",
+        "*",
+        VariableKind::Env,
+        Flags::default(),
+        Some("https://copied.example.test".into()),
+    );
+    let copied = f.state.transfers.insert(vec![source], true).unwrap();
+    let transfer = |base_version| Change::Transfer {
+        transfer_id: copied.id.clone(),
+        meta: copied.variables[0].clone(),
+        base_version,
+    };
+    let results = f
+        .state
+        .apply_changes(&connection.id, &P7, &[transfer(None)])
+        .await
+        .unwrap();
+    assert!(matches!(results[0], ChangeResult::Conflict { .. }));
+    assert_eq!(writes(&server).await, 0);
+    let results = f
+        .state
+        .apply_changes(
+            &connection.id,
+            &P7,
+            &[transfer(Some(targets[0].version.clone()))],
+        )
+        .await
+        .unwrap();
+    assert_eq!(results, [ChangeResult::Applied]);
+    let requests = server.received_requests().await.unwrap();
+    let request = requests.iter().find(|r| r.method == "PUT").unwrap();
+    assert_eq!(
+        request.body_json::<serde_json::Value>().unwrap()["value"],
+        "https://copied.example.test"
+    );
+    let snapshots = f.state.list_snapshots(&connection.id, &P7).unwrap();
+    assert!(!snapshots.is_empty());
+    let key = snapshot_key(f.state.secrets.as_ref()).unwrap();
+    let snapshot = f
+        .state
+        .snapshots
+        .load(&key, &connection.id, &P7, &snapshots[0].id)
+        .unwrap();
+    assert!(
+        matches!(&snapshot.entries[0].state, EntryState::Present { value, .. } if value == "https://example.test")
+    );
 }

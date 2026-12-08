@@ -18,10 +18,12 @@ const EditorBody = (props: { target: EditorTarget; onClose: () => void }) => {
   const { target, onClose } = props;
   const drafts = useDrafts();
   const reveal = useReveal(useCollectionRoute());
+  const draft = drafts.draftFor(target.key, target.scope);
   const shouldLoad = !!target.meta && !target.meta.flags.hidden;
 
   useEffect(() => {
-    if (shouldLoad) reveal.mutate({ key: target.key, scope: target.scope });
+    if (shouldLoad && draft?.type !== 'transfer')
+      reveal.mutate({ key: target.key, scope: target.scope });
     // Load once per opened target.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -31,6 +33,13 @@ const EditorBody = (props: { target: EditorTarget; onClose: () => void }) => {
     onClose();
   };
 
+  if (draft?.type === 'transfer')
+    return (
+      <Text size="sm">
+        This variable has a pending paste or import. Apply it from Review, or
+        discard the draft before editing.
+      </Text>
+    );
   if (reveal.isError) return <ErrorMessage error={reveal.error} />;
   if (shouldLoad && !reveal.isSuccess)
     return (

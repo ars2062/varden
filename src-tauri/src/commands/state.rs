@@ -4,7 +4,8 @@ use crate::backend::gitlab::GitLab;
 use crate::connections::{Connection, ConnectionStore};
 use crate::error::Error;
 use crate::model::{
-    Change, ChangeResult, Collection, CollectionKind, FailedSearch, SearchResults, VariableMeta,
+    Change, ChangeResult, Collection, CollectionKind, FailedSearch, SearchResults, Variable,
+    VariableMeta,
 };
 use crate::secrets::SecretStore;
 use crate::snapshots::{
@@ -13,6 +14,7 @@ use crate::snapshots::{
 
 /// Everything commands need; held in Tauri managed state.
 pub struct AppState {
+    pub transfers: crate::transfers::TransferStore,
     pub connections: ConnectionStore,
     pub secrets: Box<dyn SecretStore>,
     pub snapshots: SnapshotStore,
@@ -110,6 +112,11 @@ impl AppState {
         if changes.is_empty() {
             return Ok(Vec::new());
         }
+        let changes = changes
+            .iter()
+            .map(|change| self.transfers.resolve(change))
+            .collect::<Result<Vec<_>, _>>()?;
+        let changes = changes.as_slice();
         let gitlab = self.gitlab(connection_id)?;
         let key = snapshot_key(self.secrets.as_ref())?;
         let entries = capture(&gitlab, collection, changes).await?;
@@ -139,6 +146,32 @@ impl AppState {
             Some(key) => self.snapshots.list(&key, connection_id, collection),
             None => Ok(Vec::new()),
         }
+    }
+
+    /// Fetches saved variables selected by exact key and scope; values remain in the core.
+    pub async fn transfer_variables(
+        &self,
+        connection_id: &str,
+        collection: &Collection,
+        targets: &[VariableMeta],
+    ) -> Result<Vec<Variable>, Error> {
+        if targets.is_empty() {
+            return Err(Error::Validation(
+                "Select at least one saved variable.".into(),
+            ));
+        }
+        let gitlab = self.gitlab(connection_id)?;
+        let mut variables = Vec::with_capacity(targets.len());
+        for target in targets {
+            let var = gitlab.get(collection, &target.key, &target.scope).await?;
+            if var.meta.version != target.version {
+                return Err(Error::Conflict(
+                    "Source variables changed. Refresh and copy again.".into(),
+                ));
+            }
+            variables.push(var);
+        }
+        Ok(variables)
     }
 
     fn gitlab(&self, connection_id: &str) -> Result<GitLab, Error> {

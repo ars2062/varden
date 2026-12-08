@@ -257,3 +257,39 @@ describe('restore drafts', () => {
     });
   });
 });
+
+describe('transfer drafts', () => {
+  const transfer = (baseVersion: string | null): Change => ({
+    type: 'transfer',
+    transferId: 'demo-transfer',
+    meta: variable('A', 'main', '').meta,
+    baseVersion,
+  });
+
+  it('targets metadata and preserves the original destination base', () => {
+    expect(changeTarget(transfer(null))).toEqual({ key: 'A', scope: 'main' });
+    expect(
+      upsertDraft([update('A', 'main', 'x', 'base')], transfer('ignored')),
+    ).toEqual([transfer('base')]);
+  });
+
+  it('can discard a transferred creation by deleting it', () => {
+    expect(
+      upsertDraft([transfer(null)], {
+        type: 'delete',
+        key: 'A',
+        scope: 'main',
+        baseVersion: 'ignored',
+      }),
+    ).toEqual([]);
+  });
+
+  it('rebases without losing the transfer reference', () => {
+    expect(rebaseDraft([transfer(null)], 'A', 'main', 'new')).toEqual([
+      transfer('new'),
+    ]);
+    expect(rebaseDraft([transfer('old')], 'A', 'main', null)).toEqual([
+      transfer(null),
+    ]);
+  });
+});

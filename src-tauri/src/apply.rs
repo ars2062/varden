@@ -66,6 +66,7 @@ fn target(change: &Change) -> (&str, &str) {
     match change {
         Change::Create { var } | Change::Update { var, .. } => (&var.meta.key, &var.meta.scope),
         Change::Delete { key, scope, .. } => (key, scope),
+        Change::Transfer { meta, .. } => (&meta.key, &meta.scope),
         Change::Copy { key, to_scope, .. } => (key, to_scope),
         Change::Restore { key, scope, .. } => (key, scope),
     }
@@ -237,7 +238,7 @@ async fn apply_checked(
         (Change::Delete { key, scope, .. }, Some(_)) => {
             backend.delete(collection, key, scope).await
         }
-        (Change::Copy { .. } | Change::Restore { .. }, _) => {
+        (Change::Copy { .. } | Change::Restore { .. } | Change::Transfer { .. }, _) => {
             unreachable!("copies and restores are resolved by apply_one")
         }
     };

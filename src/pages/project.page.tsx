@@ -28,6 +28,7 @@ import {
   ScopeView,
   UnsavedGuard,
   VariableList,
+  VariableTransfer,
   ViewTabs,
 } from '@/components/pages/project';
 import {
@@ -92,6 +93,7 @@ const ProjectView = () => {
 
   return (
     <>
+      <VariableTransfer variables={variables.data} />
       {view === 'matrix' && (
         <ScopeMatrix
           variables={[...variables.data, ...drafted]}
