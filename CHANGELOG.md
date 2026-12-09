@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/ars2062/varden/compare/v0.4.2...v0.5.0) (2026-12-08)
+
+
+### Features
+
+* add secure variable transfers and value copying ([02f654b](https://github.com/ars2062/varden/commit/02f654bf97d76612a37cbef7cf25c2ea9a3e47fc))
+
 ## [0.4.2](https://github.com/ars2062/varden/compare/v0.4.1...v0.4.2) (2026-11-28)
 
 
